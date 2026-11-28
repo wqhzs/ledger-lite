@@ -1,0 +1,62 @@
+# 简账
+
+前端和后端在同一工作区内独立构建。项目设计见 [整体架构设计](docs/design/02.整体架构设计.md)、[数据库设计](docs/design/03.数据库设计.md) 和 [API 接口设计](docs/design/04.API接口设计.md)，页面交互参照 [原型](prototype/index.html)。
+
+## 开发环境
+
+| 工程 | 版本基线 |
+| --- | --- |
+| 后端 | JDK 17、Maven 3.9、Spring Boot 3.5 |
+| 前端 | Node.js 22.12 或以上、pnpm 12.21.0、Vue 3、Vite 8 |
+| 数据库 | MySQL 8.4，使用严格 SQL 模式 |
+
+直接依赖见 `backend/pom.xml` 和 `frontend/package.json`。前端安装以 `frontend/pnpm-lock.yaml` 为准。
+
+## 本地启动
+
+### MySQL
+
+开始开发数据访问模块时，在本地 MySQL 创建空数据库 `ledger_lite`，字符集设为 `utf8mb4`，排序规则设为 `utf8mb4_0900_bin`。在 MySQL 客户端选中该库，再执行现有建表脚本。
+
+```sql
+USE ledger_lite;
+SOURCE scripts/sql/schema.sql;
+SELECT @@SESSION.sql_mode;
+```
+
+以上路径以从项目根目录启动 MySQL 客户端为前提。确认 SQL 模式包含 `STRICT_TRANS_TABLES` 或 `STRICT_ALL_TABLES`。运行账号使用专用数据库用户，建表由拥有 DDL 权限的用户单独执行。JDBC 默认将连接会话设置为 UTC。
+
+### 后端
+
+在项目根目录的 PowerShell 中运行：
+
+```powershell
+Set-Location backend
+$env:LEDGER_DB_USERNAME = '<数据库运行账号>'
+$env:LEDGER_DB_PASSWORD = '<数据库运行账号密码>'
+mvn spring-boot:run
+```
+
+数据库地址默认指向 `127.0.0.1:3306/ledger_lite`，可用 `LEDGER_DB_URL` 覆盖。后端默认监听 `127.0.0.1:8080`，可用 `LEDGER_SERVER_ADDRESS` 和 `LEDGER_SERVER_PORT` 覆盖。本地 HTTP 使用默认 Cookie 设置，HTTPS 环境设置 `LEDGER_SECURE_COOKIES=true`。
+
+当前联通检查只调用 `GET /api/csrf-token`，启动该检查时可省略数据库配置。应用启动时关闭自动建表。
+
+### 前端
+
+在另一个 PowerShell 窗口从项目根目录运行：
+
+```powershell
+Set-Location frontend
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+打开终端打印的地址。首页显示安全凭证初始化结果。Vite 将同源 `/api` 转发至 `http://127.0.0.1:8080`。如果调整了后端端口，在启动 Vite 前同步设置 `LEDGER_API_TARGET`。
+
+## 构建和扩展
+
+- 在 `backend` 运行 `mvn clean verify`，可执行 JAR 生成于 `backend/target/`。
+- 在 `frontend` 运行 `pnpm build`，静态产物生成于 `frontend/dist/`。`pnpm preview` 支持本地构建预览和同源 API 转发。
+- 后端基础包为 `com.ledgerlite`。随后按设计在 `modules` 下增加业务模块，认证与会话过滤器放在 `security`，清理任务放在 `jobs`。
+- 前端路由、会话展示状态和 HTTP 客户端分别位于 `src/router`、`src/stores` 和 `src/api`。后续业务页面按设计归入 `src/views`。登录、退出等认证边界变更成功后，调用 `resetCsrfToken()` 清除旧令牌，下一次写请求会初始化新凭证。
+- 基础工程包含 CSRF 初始化和统一响应结构。JWT 签发、MySQL 会话校验、账号及账本业务在后续功能阶段实现，当前其余接口要求认证。

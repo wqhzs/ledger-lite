@@ -1,0 +1,93 @@
+package com.ledgerlite.config;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ledgerlite.common.api.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.function.Supplier;
+
+@Configuration(proxyBeanMethods = false)
+public class SecurityConfig {
+    @Bean
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            ObjectMapper objectMapper,
+            @Value("${ledger.security.secure-cookies}") boolean secureCookies
+    ) throws Exception {
+        CookieCsrfTokenRepository csrfTokens = new CookieCsrfTokenRepository();
+        csrfTokens.setCookieName("LEDGER-CSRF");
+        csrfTokens.setHeaderName("X-CSRF-Token");
+        csrfTokens.setCookieCustomizer(cookie -> cookie
+                .path("/api")
+                .httpOnly(true)
+                .sameSite("Lax")
+                .secure(secureCookies));
+
+        return http
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
+                .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens)
+                        .csrfTokenRequestHandler(new HeaderCsrfTokenRequestHandler()))
+                .authorizeHttpRequests(requests -> requests
+                        .requestMatchers(HttpMethod.GET, "/api/csrf-token").permitAll()
+                        .anyRequest().authenticated())
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, exception) -> writeError(
+                                response, objectMapper, 401, "AUTH_REQUIRED", "请先登录"))
+                        .accessDeniedHandler((request, response, exception) -> {
+                            if (exception instanceof CsrfException) {
+                                writeError(response, objectMapper, 403, "CSRF_INVALID", "安全凭证失效，请重试");
+                            } else {
+                                writeError(response, objectMapper, 404, "RESOURCE_NOT_FOUND", "资源不存在");
+                            }
+                        }))
+                .build();
+    }
+
+    private static void writeError(
+            HttpServletResponse response, ObjectMapper objectMapper, int status, String code, String message
+    ) throws IOException {
+        response.setStatus(status);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setHeader("Cache-Control", "no-store");
+        objectMapper.writeValue(response.getOutputStream(), ApiResponse.failure(code, message));
+    }
+
+    private static final class HeaderCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
+        private final XorCsrfTokenRequestAttributeHandler maskedTokens = new XorCsrfTokenRequestAttributeHandler();
+
+        @Override
+        public void handle(HttpServletRequest request, HttpServletResponse response, Supplier<CsrfToken> token) {
+            maskedTokens.handle(request, response, token);
+        }
+
+        @Override
+        public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken token) {
+            if (request.getHeader(token.getHeaderName()) == null) {
+                return null;
+            }
+            return maskedTokens.resolveCsrfTokenValue(request, token);
+        }
+    }
+}

@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: ledger-lite
+  datasource:
+    url: "${LEDGER_DB_URL:jdbc:mysql://127.0.0.1:3306/ledger_lite?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}"
+    username: "${LEDGER_DB_USERNAME:}"
+    password: "${LEDGER_DB_PASSWORD:}"
+  sql:
+    init:
+      mode: never
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+server:
+  address: "${LEDGER_SERVER_ADDRESS:127.0.0.1}"
+  port: "${LEDGER_SERVER_PORT:8080}"
+  error:
+    include-message: never
+    include-stacktrace: never
+
+ledger:
+  security:
+    secure-cookies: "${LEDGER_SECURE_COOKIES:false}"
