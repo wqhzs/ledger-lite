@@ -51,7 +51,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开终端打印的地址。首页显示安全凭证初始化结果。Vite 将同源 `/api` 转发至 `http://127.0.0.1:8080`。如果调整了后端端口，在启动 Vite 前同步设置 `LEDGER_API_TARGET`。
+打开终端打印的地址，首页进入账本列表布局。业务内容接入前，可通过 `/ledgers/1` 预览账本内导航，`/login` 和 `/register` 预览认证布局，`/setup` 检查安全凭证初始化。Vite 将同源 `/api` 转发至 `http://127.0.0.1:8080`。如果调整了后端端口，在启动 Vite 前同步设置 `LEDGER_API_TARGET`。
 
 ## 构建和扩展
 
