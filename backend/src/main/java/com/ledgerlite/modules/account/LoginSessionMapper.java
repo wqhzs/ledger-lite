@@ -1,0 +1,29 @@
+package com.ledgerlite.modules.account;
+
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+import java.time.LocalDateTime;
+
+@Mapper
+interface LoginSessionMapper {
+    @Insert("""
+            INSERT INTO login_session (account_id, session_token_id, created_at, expires_at)
+            VALUES (#{accountId}, #{tokenId}, #{createdAt}, #{expiresAt})
+            """)
+    void insertSession(@Param("accountId") long accountId, @Param("tokenId") byte[] tokenId,
+                       @Param("createdAt") LocalDateTime createdAt, @Param("expiresAt") LocalDateTime expiresAt);
+
+    @Select("""
+            SELECT account.id AS accountId, account.account_name AS accountName
+            FROM login_session
+            JOIN account ON account.id = login_session.account_id
+            WHERE login_session.session_token_id = #{tokenId}
+              AND login_session.revoked_at IS NULL
+              AND login_session.expires_at > UTC_TIMESTAMP(6)
+              AND account.cancelled_at IS NULL
+            """)
+    AccountPrincipal findActiveAccount(@Param("tokenId") byte[] tokenId);
+}

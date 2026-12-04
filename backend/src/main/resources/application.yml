@@ -11,6 +11,8 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+      fail-on-reading-dup-tree-key: true
+      fail-on-trailing-tokens: true
 
 server:
   address: "${LEDGER_SERVER_ADDRESS:127.0.0.1}"
@@ -22,3 +24,4 @@ server:
 ledger:
   security:
     secure-cookies: "${LEDGER_SECURE_COOKIES:false}"
+    jwt-signing-key: "${LEDGER_JWT_SIGNING_KEY:}"

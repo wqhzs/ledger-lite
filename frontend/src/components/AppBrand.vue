@@ -1,6 +1,10 @@
+<script setup>
+import ledgerLogo from '../assets/ledger-logo.png'
+</script>
+
 <template>
   <div class="brand">
-    <span class="mark" aria-hidden="true">简</span>
+    <img class="mark" :src="ledgerLogo" alt="" width="37" height="37">
     <span class="brand-name">简账</span>
   </div>
 </template>
@@ -16,13 +20,9 @@
 }
 
 .mark {
-  display: grid;
-  place-items: center;
-  flex: 0 0 37px;
-  height: 37px;
-  border-radius: 10px;
-  color: #133b37;
-  background: #a8e9d7;
-  font-weight: 800;
+  display: block;
+  flex: none;
+  border-radius: 11px;
+  object-fit: cover;
 }
 </style>

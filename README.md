@@ -28,18 +28,21 @@ SELECT @@SESSION.sql_mode;
 
 ### 后端
 
+设置 `LEDGER_JWT_SIGNING_KEY` 为一个由 32 字节随机数据编码得到的 Base64 值，并在同一开发环境的每次启动中复用。注册建立的会话使用该密钥签发和验证，换密钥会使旧 Cookie 失效。可用 `openssl rand -base64 32` 生成，按本地凭据保存。
+
 在项目根目录的 PowerShell 中运行：
 
 ```powershell
 Set-Location backend
 $env:LEDGER_DB_USERNAME = '<数据库运行账号>'
 $env:LEDGER_DB_PASSWORD = '<数据库运行账号密码>'
+$env:LEDGER_JWT_SIGNING_KEY = '<本地 JWT 签名密钥>'
 mvn spring-boot:run
 ```
 
 数据库地址默认指向 `127.0.0.1:3306/ledger_lite`，可用 `LEDGER_DB_URL` 覆盖。后端默认监听 `127.0.0.1:8080`，可用 `LEDGER_SERVER_ADDRESS` 和 `LEDGER_SERVER_PORT` 覆盖。本地 HTTP 使用默认 Cookie 设置，HTTPS 环境设置 `LEDGER_SECURE_COOKIES=true`。
 
-当前联通检查只调用 `GET /api/csrf-token`，启动该检查时可省略数据库配置。应用启动时关闭自动建表。
+联通检查只调用 `GET /api/csrf-token`，可在数据库尚未配置时使用。注册功能需要连接已建表的数据库。应用启动时关闭自动建表。
 
 ### 前端
 
@@ -51,7 +54,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开终端打印的地址，首页进入账本列表布局。业务内容接入前，可通过 `/ledgers/1` 预览账本内导航，`/login` 和 `/register` 预览认证布局，`/setup` 检查安全凭证初始化。Vite 将同源 `/api` 转发至 `http://127.0.0.1:8080`。如果调整了后端端口，在启动 Vite 前同步设置 `LEDGER_API_TARGET`。
+打开终端打印的地址，首页进入账本列表布局。访问 `/register` 可创建账号并自动登录，也可从右上角账号菜单打开登录页，再选择「创建账号」。`/ledgers/1` 可预览账本内导航，`/setup` 可检查安全凭证初始化。Vite 将同源 `/api` 转发至 `http://127.0.0.1:8080`。如果调整了后端端口，在启动 Vite 前同步设置 `LEDGER_API_TARGET`。
 
 ## 构建和扩展
 
@@ -59,4 +62,4 @@ pnpm dev
 - 在 `frontend` 运行 `pnpm build`，静态产物生成于 `frontend/dist/`。`pnpm preview` 支持本地构建预览和同源 API 转发。
 - 后端基础包为 `com.ledgerlite`。随后按设计在 `modules` 下增加业务模块，认证与会话过滤器放在 `security`，清理任务放在 `jobs`。
 - 前端路由、会话展示状态和 HTTP 客户端分别位于 `src/router`、`src/stores` 和 `src/api`。后续业务页面按设计归入 `src/views`。登录、退出等认证边界变更成功后，调用 `resetCsrfToken()` 清除旧令牌，下一次写请求会初始化新凭证。
-- 基础工程包含 CSRF 初始化和统一响应结构。JWT 签发、MySQL 会话校验、账号及账本业务在后续功能阶段实现，当前其余接口要求认证。
+- 账号注册包含 CSRF 初始化、JWT 签发和 MySQL 会话校验。普通登录、退出及账本业务在对应功能阶段实现。

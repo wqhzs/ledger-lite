@@ -8,7 +8,11 @@ public record ApiResponse<T>(String code, String message, T data, List<FieldErro
     }
 
     public static ApiResponse<Void> failure(String code, String message) {
-        return new ApiResponse<>(code, message, null, List.of());
+        return failure(code, message, List.of());
+    }
+
+    public static ApiResponse<Void> failure(String code, String message, List<FieldError> errors) {
+        return new ApiResponse<>(code, message, null, List.copyOf(errors));
     }
 
     public record FieldError(String field, String reason, String message) {

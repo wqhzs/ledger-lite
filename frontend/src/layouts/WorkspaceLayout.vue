@@ -1,8 +1,9 @@
 <script setup>
 import { ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 import 'element-plus/es/components/dropdown/style/css'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { getCurrentAccount } from '../api/accounts'
 import AppBrand from '../components/AppBrand.vue'
 import { useSessionStore } from '../stores/session'
 
@@ -20,6 +21,15 @@ const ledgerModules = [
   { name: 'categories', icon: '▤', label: '分类' },
   { name: 'statistics', icon: '◫', label: '统计' },
 ]
+
+onMounted(async () => {
+  if (session.account) return
+  try {
+    session.account = await getCurrentAccount()
+  } catch {
+    // 公共布局在会话缺失或服务暂时不可用时仍可显示。
+  }
+})
 
 function openAccountPage(name) {
   router.push({ name })

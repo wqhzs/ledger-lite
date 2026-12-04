@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AuthLayout from '../layouts/AuthLayout.vue'
 import WorkspaceLayout from '../layouts/WorkspaceLayout.vue'
+import RegisterView from '../views/account/RegisterView.vue'
 import EmptyPage from '../views/EmptyPage.vue'
 import SetupView from '../views/SetupView.vue'
 
@@ -31,7 +32,7 @@ export const router = createRouter({
       component: AuthLayout,
       children: [
         { path: 'login', name: 'login', component: EmptyPage, meta: { title: '登录简账' } },
-        { path: 'register', name: 'register', component: EmptyPage, meta: { title: '创建账号' } },
+        { path: 'register', name: 'register', component: RegisterView, meta: { title: '创建账号' } },
       ],
     },
     { path: '/setup', name: 'setup', component: SetupView },
