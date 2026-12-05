@@ -16,6 +16,7 @@ interface LoginSessionMapper {
     void insertSession(@Param("accountId") long accountId, @Param("tokenId") byte[] tokenId,
                        @Param("createdAt") LocalDateTime createdAt, @Param("expiresAt") LocalDateTime expiresAt);
 
+    // 在同一次查询中检查会话撤销、过期和账号注销状态。
     @Select("""
             SELECT account.id AS accountId, account.account_name AS accountName
             FROM login_session

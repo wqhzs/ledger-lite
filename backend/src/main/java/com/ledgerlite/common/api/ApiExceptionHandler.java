@@ -17,7 +17,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ApiResponse<Void>> handleApiException(ApiException exception) {
-        return ResponseEntity.status(exception.status()).body(exception.response());
+        return ResponseEntity.status(exception.status()).headers(exception.headers()).body(exception.response());
     }
 
     @ExceptionHandler(Exception.class)

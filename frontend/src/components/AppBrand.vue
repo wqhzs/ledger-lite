@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import ledgerLogo from '../assets/ledger-logo.png'
 </script>
 

@@ -13,12 +13,10 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/accounts")
 public class AccountController {
     private final AccountService accounts;
     private final SessionTokens tokens;
@@ -30,21 +28,34 @@ public class AccountController {
         this.csrfTokens = csrfTokens;
     }
 
-    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(path = "/api/accounts", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<AccountView> register(@RequestBody JsonNode body, HttpServletRequest request,
                                              HttpServletResponse response) {
-        var registered = accounts.register(Registration.parse(body));
-        response.addHeader(HttpHeaders.SET_COOKIE, tokens.cookie(registered.token(), registered.expiresAt()).toString());
-        csrfTokens.saveToken(null, request, response);
-        return ApiResponse.success(new AccountView(registered.accountName()));
+        return signedIn(accounts.register(Registration.parse(body)), request, response);
     }
 
-    @GetMapping("/me")
+    @PostMapping(path = "/api/sessions", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<AccountView> login(@RequestBody JsonNode body, HttpServletRequest request,
+                                          HttpServletResponse response) {
+        return signedIn(accounts.login(AccountCredentials.parseLogin(body)), request, response);
+    }
+
+    private ApiResponse<AccountView> signedIn(AccountService.SignedInAccount signedIn, HttpServletRequest request,
+                                               HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, tokens.cookie(signedIn.token(), signedIn.expiresAt()).toString());
+        // 登录身份变更后清除旧 CSRF 凭证，由前端重新获取。
+        csrfTokens.saveToken(null, request, response);
+        return ApiResponse.success(new AccountView(signedIn.accountName()));
+    }
+
+    @GetMapping("/api/accounts/me")
     public ApiResponse<AccountView> currentAccount(@AuthenticationPrincipal AccountPrincipal account) {
         return ApiResponse.success(new AccountView(account.accountName()));
     }
 
+    // 只返回页面需要显示的账号名，内部账号 ID 和会话凭证不进入 JSON 响应。
     public record AccountView(String accountName) {
     }
 }

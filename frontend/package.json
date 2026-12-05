@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "pnpm typecheck && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -21,7 +22,10 @@
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "@vitejs/plugin-vue": "^6.0.6",
-    "vite": "^8.0.0"
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0",
+    "vue-tsc": "3.3.14"
   }
 }

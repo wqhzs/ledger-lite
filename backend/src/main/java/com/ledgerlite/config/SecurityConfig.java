@@ -19,7 +19,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.session.SessionManagementFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -36,6 +36,7 @@ import java.util.function.Supplier;
 public class SecurityConfig {
     @Bean
     CsrfTokenRepository csrfTokenRepository(@Value("${ledger.security.secure-cookies}") boolean secureCookies) {
+        // 浏览器自动携带 HttpOnly Cookie，前端从初始化接口取得掩码后的值并通过请求头提交。
         CookieCsrfTokenRepository csrfTokens = new CookieCsrfTokenRepository();
         csrfTokens.setCookieName("LEDGER-CSRF");
         csrfTokens.setHeaderName("X-CSRF-Token");
@@ -62,6 +63,7 @@ public class SecurityConfig {
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver
     ) throws Exception {
         return http
+                // 还原已有 Cookie 的身份不触发重新登录，CSRF 凭证只在成功建立新会话时轮换。
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -69,11 +71,14 @@ public class SecurityConfig {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens)
                         .csrfTokenRequestHandler(new HeaderCsrfTokenRequestHandler()))
-                .addFilterBefore(new SessionAuthenticationFilter(tokens, accounts, exceptionResolver),
-                        AnonymousAuthenticationFilter.class)
+                // 恢复已有身份放在会话管理之后，避免被当作新登录而清除 CSRF Cookie。
+                .addFilterAfter(new SessionAuthenticationFilter(tokens, accounts, exceptionResolver),
+                        SessionManagementFilter.class)
+                // 允许匿名注册和登录，提交请求仍须通过 CSRF 校验。
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/api/csrf-token").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/accounts").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/sessions").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> writeError(
@@ -98,6 +103,7 @@ public class SecurityConfig {
         objectMapper.writeValue(response.getOutputStream(), ApiResponse.failure(code, message));
     }
 
+    // 保留 Spring Security 的令牌掩码，并将提交方式限制为约定的请求头。
     private static final class HeaderCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
         private final XorCsrfTokenRequestAttributeHandler maskedTokens = new XorCsrfTokenRequestAttributeHandler();
 

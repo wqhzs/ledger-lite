@@ -1,20 +1,32 @@
-<script setup>
+<script setup lang="ts">
 import { ElInput } from 'element-plus'
 import 'element-plus/es/components/input/style/css'
 import { ref } from 'vue'
 
-defineProps({
-  id: { type: String, required: true },
-  label: { type: String, required: true },
-  disabled: Boolean,
-})
+defineProps<{
+  id: string
+  label: string
+  disabled?: boolean
+  autocomplete?: string
+  placeholder?: string
+}>()
 
-const password = defineModel({ type: String, required: true })
+const emit = defineEmits<{ input: [value: string] }>()
+const password = defineModel<string>({ required: true })
+// 每个输入框独立保存显隐状态，并在空值时也显示切换按钮。
 const visible = ref(false)
 </script>
 
 <template>
-  <ElInput :id="id" v-model="password" :type="visible ? 'text' : 'password'" :disabled="disabled">
+  <ElInput
+    :id="id"
+    v-model="password"
+    :type="visible ? 'text' : 'password'"
+    :disabled="disabled"
+    :autocomplete="autocomplete"
+    :placeholder="placeholder"
+    @input="emit('input', $event)"
+  >
     <template #suffix>
       <button
         class="password-toggle"

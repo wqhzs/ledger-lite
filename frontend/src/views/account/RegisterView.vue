@@ -1,28 +1,29 @@
-<script setup>
-import { ElButton, ElForm, ElFormItem, ElInput } from 'element-plus'
-import 'element-plus/es/components/form/style/css'
-import 'element-plus/es/components/form-item/style/css'
+<script setup lang="ts">
+import { ElButton, ElFormItem, ElInput } from 'element-plus'
 import 'element-plus/es/components/input/style/css'
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { registerAccount } from '../../api/accounts'
+import type { RegistrationRequest } from '../../api/accounts'
+import { getApiError } from '../../api/client'
+import AuthForm from '../../components/AuthForm.vue'
 import PasswordInput from '../../components/PasswordInput.vue'
 import { useSessionStore } from '../../stores/session'
 
 const router = useRouter()
 const session = useSessionStore()
-const form = reactive({ accountName: '', password: '', passwordConfirmation: '' })
-const errors = reactive({ accountName: '', password: '', passwordConfirmation: '' })
+const emptyFields: RegistrationRequest = { accountName: '', password: '', passwordConfirmation: '' }
+const form = reactive<RegistrationRequest>({ ...emptyFields })
+const errors = reactive({ ...emptyFields })
 const submitError = ref('')
 const submitting = ref(false)
 
 function validate() {
-  for (const field of Object.keys(errors)) {
-    errors[field] = ''
-  }
+  Object.assign(errors, emptyFields)
   if (!/^[A-Za-z0-9_]{4,20}$/.test(form.accountName)) {
     errors.accountName = '请输入 4–20 位英文字母、数字或下划线'
   }
+  // 与后端一致，按 Unicode 码点计算密码长度。
   const passwordLength = [...form.password].length
   if (passwordLength < 8 || passwordLength > 20) {
     errors.password = '请输入 8–20 个字符'
@@ -37,12 +38,17 @@ function validate() {
   return Object.values(errors).every((error) => !error)
 }
 
-function showSubmitError(error) {
-  const response = error.response?.data
+function isRegistrationField(field: string): field is keyof RegistrationRequest {
+  return Object.hasOwn(emptyFields, field)
+}
+
+function showSubmitError(error: unknown) {
+  const response = getApiError(error)?.data
+  // 将后端字段错误放到相应输入框下方，其他错误显示在提交按钮上方。
   let hasFieldError = false
   if (Array.isArray(response?.errors)) {
     for (const { field, message } of response.errors) {
-      if (Object.hasOwn(errors, field)) {
+      if (isRegistrationField(field)) {
         errors[field] = message
         hasFieldError = true
       }
@@ -65,6 +71,7 @@ async function submit() {
     session.account = await registerAccount({ ...form })
     form.password = ''
     form.passwordConfirmation = ''
+    // 如果等待请求期间已经离开注册页，避免响应回来后打断当前操作。
     if (router.currentRoute.value.name === 'register') {
       await router.replace({ name: 'ledgers' })
     }
@@ -77,7 +84,7 @@ async function submit() {
 </script>
 
 <template>
-  <ElForm class="register-form" label-position="left" label-width="72px" :disabled="submitting" @submit.prevent="submit">
+  <AuthForm class="auth-form register-form" :disabled="submitting" @submit="submit">
     <ElFormItem label="账号名称" for="register-account-name" :error="errors.accountName">
       <ElInput
         id="register-account-name"
@@ -100,7 +107,7 @@ async function submit() {
       />
     </ElFormItem>
     <ElFormItem
-      class="confirmation-field"
+      class="last-field"
       label="确认密码"
       for="register-password-confirmation"
       :error="errors.passwordConfirmation"
@@ -116,49 +123,5 @@ async function submit() {
     </ElFormItem>
     <p v-if="submitError" class="submit-error" role="alert">{{ submitError }}</p>
     <ElButton class="submit" type="primary" native-type="submit" :loading="submitting">注册并登录</ElButton>
-  </ElForm>
+  </AuthForm>
 </template>
-
-<style scoped>
-.register-form {
-  --register-input-height: 43px;
-}
-
-.register-form :deep(.el-form-item) {
-  --el-form-item-margin-bottom: 26px;
-}
-
-.register-form :deep(.confirmation-field) {
-  --el-form-item-margin-bottom: 30px;
-}
-
-.register-form :deep(.el-form-item__label) {
-  height: var(--register-input-height);
-  line-height: var(--register-input-height);
-  white-space: nowrap;
-}
-
-.register-form :deep(.el-form-item__error) {
-  position: static;
-  flex: 0 0 100%;
-  padding-top: 6px;
-  line-height: 1.4;
-}
-
-.register-form :deep(.el-input) {
-  --el-input-height: var(--register-input-height);
-  --el-input-border-radius: 8px;
-  font-size: 16px;
-}
-
-.submit-error {
-  margin: 0 0 12px;
-  color: #a12737;
-  font-size: 14px;
-}
-
-.submit {
-  width: 100%;
-  margin: 0 0 16px;
-}
-</style>

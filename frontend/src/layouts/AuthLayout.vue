@@ -1,4 +1,6 @@
-<script setup>
+<script setup lang="ts">
+import 'element-plus/es/components/form/style/css'
+import 'element-plus/es/components/form-item/style/css'
 import { useRoute } from 'vue-router'
 import AppBrand from '../components/AppBrand.vue'
 
@@ -44,5 +46,47 @@ h1 {
 
 a {
   color: #12685d;
+}
+
+:deep(.auth-form) {
+  --auth-input-height: 43px;
+}
+
+:deep(.auth-form .el-form-item) {
+  --el-form-item-margin-bottom: 26px;
+}
+
+:deep(.auth-form .last-field) {
+  --el-form-item-margin-bottom: 30px;
+}
+
+:deep(.auth-form .el-form-item__label) {
+  height: var(--auth-input-height);
+  line-height: var(--auth-input-height);
+  white-space: nowrap;
+}
+
+:deep(.auth-form .el-form-item__error) {
+  position: static;
+  flex: 0 0 100%;
+  padding-top: 6px;
+  line-height: 1.4;
+}
+
+:deep(.auth-form .el-input) {
+  --el-input-height: var(--auth-input-height);
+  --el-input-border-radius: 8px;
+  font-size: 16px;
+}
+
+:deep(.auth-form .submit-error) {
+  margin: 0 0 12px;
+  color: #a12737;
+  font-size: 14px;
+}
+
+:deep(.auth-form .submit) {
+  width: 100%;
+  margin: 0 0 16px;
 }
 </style>

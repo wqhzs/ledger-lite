@@ -33,10 +33,12 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
         var cookie = WebUtils.getCookie(request, SessionTokens.COOKIE_NAME);
         var sessionId = cookie == null ? null : tokens.readSessionId(cookie.getValue());
         if (sessionId != null) {
+            // 验签成功后仍需查库，才能即时识别已撤销会话或已注销账号。
             AccountPrincipal account;
             try {
                 account = accounts.findActiveAccount(sessionId);
             } catch (DataAccessException exception) {
+                // 过滤器在控制器之前执行，交给统一异常处理生成服务错误响应。
                 errors.resolveException(request, response, null, exception);
                 return;
             }

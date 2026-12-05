@@ -34,6 +34,7 @@ public class SessionTokens {
         } catch (IllegalArgumentException | JwtException exception) {
             throw new IllegalStateException("LEDGER_JWT_SIGNING_KEY must encode exactly 32 bytes in Base64");
         }
+        // 验签只接受当前签发使用的 HS256 算法。
         parser = Jwts.parser().verifyWith(signingKey).sig().clear().add(Jwts.SIG.HS256).and().build();
         this.secureCookies = secureCookies;
     }
@@ -67,6 +68,7 @@ public class SessionTokens {
                 .build();
     }
 
+    // JWT 中的会话标识使用 UUID 字符串，数据库用 BINARY(16) 存储同一个值。
     public static byte[] toBytes(UUID sessionId) {
         return ByteBuffer.allocate(16)
                 .putLong(sessionId.getMostSignificantBits())

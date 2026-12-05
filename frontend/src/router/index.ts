@@ -1,9 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AuthLayout from '../layouts/AuthLayout.vue'
 import WorkspaceLayout from '../layouts/WorkspaceLayout.vue'
+import { getCurrentAccount } from '../api/accounts'
+import { useSessionStore } from '../stores/session'
+import LoginView from '../views/account/LoginView.vue'
 import RegisterView from '../views/account/RegisterView.vue'
 import EmptyPage from '../views/EmptyPage.vue'
 import SetupView from '../views/SetupView.vue'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    title?: string
+    requiresSession?: boolean
+  }
+}
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -11,6 +21,7 @@ export const router = createRouter({
     {
       path: '/',
       component: WorkspaceLayout,
+      meta: { requiresSession: true },
       children: [
         { path: '', redirect: { name: 'ledgers' } },
         { path: 'ledgers', name: 'ledgers', component: EmptyPage, meta: { title: '我的账本' } },
@@ -31,13 +42,26 @@ export const router = createRouter({
       path: '/',
       component: AuthLayout,
       children: [
-        { path: 'login', name: 'login', component: EmptyPage, meta: { title: '登录简账' } },
+        { path: 'login', name: 'login', component: LoginView, meta: { title: '登录简账' } },
         { path: 'register', name: 'register', component: RegisterView, meta: { title: '创建账号' } },
       ],
     },
     { path: '/setup', name: 'setup', component: SetupView },
     { path: '/:pathMatch(.*)*', redirect: { name: 'ledgers' } },
   ],
+})
+
+router.beforeEach(async (to) => {
+  if (!to.meta.requiresSession) return
+
+  const session = useSessionStore()
+  if (session.account) return
+  try {
+    // 刷新时通过 HttpOnly Cookie 恢复账号，保留已打开的账本路由。
+    session.account = await getCurrentAccount()
+  } catch {
+    return { name: 'login' }
+  }
 })
 
 router.afterEach((to) => {

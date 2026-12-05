@@ -1,9 +1,9 @@
-<script setup>
+<script setup lang="ts">
 import { ElAlert, ElButton } from 'element-plus'
 import { onMounted, ref } from 'vue'
 import { initializeCsrfToken } from '../api/client'
 
-const status = ref('checking')
+const status = ref<'checking' | 'ready' | 'unavailable'>('checking')
 
 async function checkConnection() {
   status.value = 'checking'

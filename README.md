@@ -54,12 +54,12 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开终端打印的地址，首页进入账本列表布局。访问 `/register` 可创建账号并自动登录，也可从右上角账号菜单打开登录页，再选择「创建账号」。`/ledgers/1` 可预览账本内导航，`/setup` 可检查安全凭证初始化。Vite 将同源 `/api` 转发至 `http://127.0.0.1:8080`。如果调整了后端端口，在启动 Vite 前同步设置 `LEDGER_API_TARGET`。
+打开终端打印的地址。已有会话会进入账本列表，否则进入登录页。首次使用可在登录页选择「创建账号」，也可访问 `/register`。登录后可通过 `/ledgers/1` 预览账本内导航，`/setup` 可检查安全凭证初始化。Vite 将同源 `/api` 转发至 `http://127.0.0.1:8080`。如果调整了后端端口，在启动 Vite 前同步设置 `LEDGER_API_TARGET`。
 
 ## 构建和扩展
 
 - 在 `backend` 运行 `mvn clean verify`，可执行 JAR 生成于 `backend/target/`。
-- 在 `frontend` 运行 `pnpm build`，静态产物生成于 `frontend/dist/`。`pnpm preview` 支持本地构建预览和同源 API 转发。
+- 在 `frontend` 运行 `pnpm typecheck` 检查 TypeScript 和 Vue 组件类型。`pnpm build` 先检查类型，再生成 `frontend/dist/` 静态产物。`pnpm preview` 支持本地构建预览和同源 API 转发。
 - 后端基础包为 `com.ledgerlite`。随后按设计在 `modules` 下增加业务模块，认证与会话过滤器放在 `security`，清理任务放在 `jobs`。
 - 前端路由、会话展示状态和 HTTP 客户端分别位于 `src/router`、`src/stores` 和 `src/api`。后续业务页面按设计归入 `src/views`。登录、退出等认证边界变更成功后，调用 `resetCsrfToken()` 清除旧令牌，下一次写请求会初始化新凭证。
-- 账号注册包含 CSRF 初始化、JWT 签发和 MySQL 会话校验。普通登录、退出及账本业务在对应功能阶段实现。
+- 注册和登录共用 CSRF 初始化、JWT 签发和 MySQL 会话校验。连续输错 5 次会锁定新登录 15 分钟。退出及账本业务在对应功能阶段实现。

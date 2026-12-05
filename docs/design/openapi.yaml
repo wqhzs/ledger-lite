@@ -1,0 +1,2904 @@
+openapi: "3.1.0"
+info:
+  title: "简账 API"
+  version: "1.0.0"
+  description: "桌面浏览器首版接口契约，覆盖 30 个接口。已实现接口为 CSRF 初始化、注册、登录和查询当前账号，其余为设计接口。业务规则、并发约束和验收场景见 API 接口设计稿。联调请使用与应用同源的入口，由浏览器携带 HttpOnly Cookie。"
+servers:
+  - url: "http://localhost:5173"
+    description: "本地 Vite 开发入口，/api 转发至 Spring Boot"
+security:
+  - {SessionCookie: []}
+tags:
+  - name: "账号管理"
+  - name: "账本管理"
+  - name: "分类管理"
+  - name: "收支流水"
+  - name: "统计分析"
+  - name: "Excel 导出"
+paths:
+  /api/csrf-token:
+    get:
+      tags: ["账号管理"]
+      summary: "初始化 CSRF 凭证"
+      operationId: initializeCsrf
+      description: "`200`，`{csrfToken}`，令牌为不透明字符串。服务端建立或读取独立 CSRF Cookie，适用于登录前和认证状态变化后。"
+      x-implementation-status: implemented
+      security: []
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Set-Cookie:
+              $ref: "#/components/headers/SetCsrfCookie"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/CsrfToken"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  csrfToken: example-csrf-token
+                errors: []
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/accounts:
+    post:
+      tags: ["账号管理"]
+      summary: "注册并自动登录"
+      operationId: registerAccount
+      description: "`201`，`Account`，设置认证 Cookie。账号和首个会话同事务建立。重名为 `ACCOUNT_NAME_TAKEN`，已注销账号保留名称至物理删除。"
+      x-implementation-status: implemented
+      security:
+        - {CsrfCookie: [], CsrfToken: []}
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            example:
+              accountName: demo_ledger
+              password: "Example2026!"
+              passwordConfirmation: "Example2026!"
+      responses:
+        "201":
+          description: "创建成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Set-Cookie:
+              $ref: "#/components/headers/SetAuthCookie"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Account"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  accountName: demo_ledger
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/RequiredAccountName"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "409":
+          $ref: "#/components/responses/ACCOUNT_NAME_TAKEN"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/sessions:
+    post:
+      tags: ["账号管理"]
+      summary: "登录"
+      operationId: createSession
+      description: "`201`，`Account`，设置独立会话的认证 Cookie。按名称判重键查找。区分账号不存在、密码错误、已注销和锁定。第 5 次错误锁定新登录 15 分钟，锁定期间已有会话继续有效。成功或锁定结束后重置计数。"
+      x-implementation-status: implemented
+      security:
+        - {CsrfCookie: [], CsrfToken: []}
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              accountName: demo_ledger
+              password: "Example2026!"
+      responses:
+        "201":
+          description: "创建成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Set-Cookie:
+              $ref: "#/components/headers/SetAuthCookie"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Account"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  accountName: demo_ledger
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/RequiredAccountName"
+        "401":
+          description: "ACCOUNT_NOT_FOUND · 账号不存在；INVALID_PASSWORD · 密码错误；ACCOUNT_UNAVAILABLE · 该账号已注销"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [ACCOUNT_NOT_FOUND, INVALID_PASSWORD, ACCOUNT_UNAVAILABLE]
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  value:
+                    code: ACCOUNT_NOT_FOUND
+                    message: "账号不存在"
+                    data: null
+                    errors: []
+                INVALID_PASSWORD:
+                  value:
+                    code: INVALID_PASSWORD
+                    message: "密码错误"
+                    data: null
+                    errors: []
+                ACCOUNT_UNAVAILABLE:
+                  value:
+                    code: ACCOUNT_UNAVAILABLE
+                    message: "该账号已注销"
+                    data: null
+                    errors: []
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "429":
+          $ref: "#/components/responses/ACCOUNT_LOCKED"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/accounts/me:
+    get:
+      tags: ["账号管理"]
+      summary: "读取账号与当前会话状态"
+      operationId: getCurrentAccount
+      description: "`200`，`Account`。页面启动和账号设置共用。无有效会话为 `AUTH_REQUIRED`。"
+      x-implementation-status: implemented
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Account"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  accountName: demo_ledger
+                errors: []
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/sessions/current:
+    delete:
+      tags: ["账号管理"]
+      summary: "退出当前会话"
+      operationId: deleteCurrentSession
+      description: "`200`，`data: null`。撤销当前会话并清除认证 Cookie。其他设备会话继续有效。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Set-Cookie:
+              $ref: "#/components/headers/ClearAuthCookie"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        type: "null"
+              example:
+                code: OK
+                message: "成功"
+                data: null
+                errors: []
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/accounts/me/password:
+    patch:
+      tags: ["账号管理"]
+      summary: "修改密码"
+      operationId: changePassword
+      description: "`200`，`data: null`。核验当前密码，在同一事务更新哈希并撤销其他会话，保留当前会话和原到期时点。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+            example:
+              currentPassword: "Example2026!"
+              newPassword: "Example2027!"
+              newPasswordConfirmation: "Example2027!"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        type: "null"
+              example:
+                code: OK
+                message: "成功"
+                data: null
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          description: "CSRF_INVALID · 安全凭证失效，请重试；CURRENT_PASSWORD_INVALID · 当前密码错误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [CSRF_INVALID, CURRENT_PASSWORD_INVALID]
+              examples:
+                CSRF_INVALID:
+                  value:
+                    code: CSRF_INVALID
+                    message: "安全凭证失效，请重试"
+                    data: null
+                    errors: []
+                CURRENT_PASSWORD_INVALID:
+                  value:
+                    code: CURRENT_PASSWORD_INVALID
+                    message: "当前密码错误"
+                    data: null
+                    errors: []
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/accounts/me/cancellation:
+    post:
+      tags: ["账号管理"]
+      summary: "注销账号"
+      operationId: cancelAccount
+      description: "`200`，`data: null`。核验密码后同事务停用账号并撤销全部会话，清除认证 Cookie。注销不可撤回，满 30 天纳入定时清理。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CancelAccountRequest"
+            example:
+              currentPassword: "Example2026!"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Set-Cookie:
+              $ref: "#/components/headers/ClearAuthCookie"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        type: "null"
+              example:
+                code: OK
+                message: "成功"
+                data: null
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          description: "CSRF_INVALID · 安全凭证失效，请重试；CURRENT_PASSWORD_INVALID · 当前密码错误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [CSRF_INVALID, CURRENT_PASSWORD_INVALID]
+              examples:
+                CSRF_INVALID:
+                  value:
+                    code: CSRF_INVALID
+                    message: "安全凭证失效，请重试"
+                    data: null
+                    errors: []
+                CURRENT_PASSWORD_INVALID:
+                  value:
+                    code: CURRENT_PASSWORD_INVALID
+                    message: "当前密码错误"
+                    data: null
+                    errors: []
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers:
+    get:
+      tags: ["账本管理"]
+      summary: "列出正常账本"
+      operationId: listLedgers
+      description: "`200`，`{items: Ledger[]}`，按创建时间及 ID 倒序。 当前为设计接口。"
+      x-implementation-status: planned
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Ledgers"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  items:
+                    - id: "18"
+                      name: "日常生活"
+                      createdAt: "2026-12-05T09:30:00.000000+08:00"
+                errors: []
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+    post:
+      tags: ["账本管理"]
+      summary: "创建账本"
+      operationId: createLedger
+      description: "`201`，`Ledger`。同事务初始化功能设计 §5.1 的全套预置分类，任何一步失败整体回滚。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/NameRequest"
+            example:
+              name: "日常生活"
+      responses:
+        "201":
+          description: "创建成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Ledger"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  id: "18"
+                  name: "日常生活"
+                  createdAt: "2026-12-05T09:30:00.000000+08:00"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "409":
+          $ref: "#/components/responses/LEDGER_NAME_TAKEN"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}:
+    get:
+      tags: ["账本管理"]
+      summary: "读取正常账本"
+      operationId: getLedger
+      description: "`200`，`Ledger`，供进入账本和刷新页面使用。 当前为设计接口。"
+      x-implementation-status: planned
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Ledger"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  id: "18"
+                  name: "日常生活"
+                  createdAt: "2026-12-05T09:30:00.000000+08:00"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidLedgerId"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+    patch:
+      tags: ["账本管理"]
+      summary: "账本改名"
+      operationId: renameLedger
+      description: "`200`，`Ledger`。账号范围内大小写不敏感判重，名称直到物理删除才释放，冲突返回 `LEDGER_NAME_TAKEN`。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/NameRequest"
+            example:
+              name: "日常生活"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Ledger"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  id: "18"
+                  name: "日常生活"
+                  createdAt: "2026-12-05T09:30:00.000000+08:00"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "409":
+          $ref: "#/components/responses/LEDGER_NAME_TAKEN"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+    delete:
+      tags: ["账本管理"]
+      summary: "移入回收站"
+      operationId: trashLedger
+      description: "`200`，`data: null`。允许删除最后一个账本，仅标记账本删除时间，子记录状态保持。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        type: "null"
+              example:
+                code: OK
+                message: "成功"
+                data: null
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidLedgerId"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/trashed-ledgers:
+    get:
+      tags: ["账本管理"]
+      summary: "列出回收站账本"
+      operationId: listTrashedLedgers
+      description: "`200`，`{items: TrashedLedger[]}`，按删除时间及 ID 倒序，仅含仍在 30 天保留期内的账本。 当前为设计接口。"
+      x-implementation-status: planned
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/TrashedLedgers"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  items:
+                    - id: "19"
+                      name: "出差记录"
+                      deletedAt: "2026-12-01T10:00:00.000000+08:00"
+                      remainingDays: 26
+                errors: []
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/trashed-ledgers/{ledgerId}/restorations:
+    post:
+      tags: ["账本管理"]
+      summary: "恢复账本"
+      operationId: restoreLedger
+      description: "`200`，`Ledger`。清空账本删除时间，先前单独软删除的分类和流水保持原状态。再次删除从新删除时点起计时。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Ledger"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  id: "18"
+                  name: "日常生活"
+                  createdAt: "2026-12-05T09:30:00.000000+08:00"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidLedgerId"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/trashed-ledgers/{ledgerId}:
+    delete:
+      tags: ["账本管理"]
+      summary: "手动彻底删除"
+      operationId: deleteTrashedLedger
+      description: "`200`，`data: null`。保留期内同事务物理删除全部流水、分类及账本，覆盖已软删除记录。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        type: "null"
+              example:
+                code: OK
+                message: "成功"
+                data: null
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidLedgerId"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/categories:
+    get:
+      tags: ["分类管理"]
+      summary: "查询分类树"
+      operationId: listCategories
+      description: "`200`，`{items: CategoryTreeNode[]}`，包含该类型正常一级节点及其二级节点。各层同组按创建时间及 ID 倒序，可用于分类管理和流水选择器。 当前为设计接口。"
+      x-implementation-status: planned
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/EntryType"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/CategoryTree"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  items:
+                    - id: "5"
+                      parentCategoryId: null
+                      entryType: 0
+                      name: "餐饮"
+                      amount: "28.50"
+                      children:
+                        - id: "6"
+                          parentCategoryId: "5"
+                          entryType: 0
+                          name: "午餐"
+                          amount: "28.50"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+    post:
+      tags: ["分类管理"]
+      summary: "创建分类"
+      operationId: createCategory
+      description: "`201`，`Category`。父 ID 为空创建一级分类，有值时须指向本账本下同类型的正常一级分类。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CreateCategoryRequest"
+            example:
+              name: "午餐"
+              entryType: 0
+              parentCategoryId: "5"
+      responses:
+        "201":
+          description: "创建成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Category"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  id: "6"
+                  parentCategoryId: "5"
+                  entryType: 0
+                  name: "午餐"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidCategoryName"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "409":
+          $ref: "#/components/responses/CATEGORY_NAME_TAKEN"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/categories/{categoryId}:
+    patch:
+      tags: ["分类管理"]
+      summary: "分类改名"
+      operationId: renameCategory
+      description: "`200`，`Category`。改名后列表、统计和导出读取现名。层级、归属、类型与排序位置保持原值。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/CategoryId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CategoryNameRequest"
+            example:
+              name: "日常餐饮"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Category"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  id: "6"
+                  parentCategoryId: "5"
+                  entryType: 0
+                  name: "午餐"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidCategoryName"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "409":
+          $ref: "#/components/responses/CATEGORY_NAME_TAKEN"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+    delete:
+      tags: ["分类管理"]
+      summary: "删除分类"
+      operationId: deleteCategory
+      description: "`200`，`data: null`。二级分类有正常流水引用时返回 `CATEGORY_IN_USE`。删除一级分类时复核全部有效子分类，无任何阻塞引用时同事务一并软删除。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/CategoryId"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        type: "null"
+              example:
+                code: OK
+                message: "成功"
+                data: null
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidLedgerId"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "409":
+          $ref: "#/components/responses/CATEGORY_IN_USE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/entries:
+    get:
+      tags: ["收支流水"]
+      summary: "查询流水"
+      operationId: listEntries
+      description: "`200`，`{items: Entry[], page, pageSize, total, totalPages, summary: Summary}`。分页和合计以同一读视图计算，合计覆盖所有匹配记录。按发生时点、ID 依次倒序，由前端按北京时间日期分组。 当前为设计接口。"
+      x-implementation-status: planned
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/FilterKeyword"
+        - $ref: "#/components/parameters/FilterStartDate"
+        - $ref: "#/components/parameters/FilterEndDate"
+        - $ref: "#/components/parameters/FilterEntryType"
+        - $ref: "#/components/parameters/FilterCategoryId"
+        - $ref: "#/components/parameters/Page"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/EntryPage"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  items:
+                    - id: "31"
+                      entryType: 0
+                      amount: "28.50"
+                      categoryId: "6"
+                      categoryName: "午餐"
+                      occurredAt: "2026-12-05T12:30:00+08:00"
+                      remark: null
+                  page: 1
+                  pageSize: 20
+                  total: 1
+                  totalPages: 1
+                  summary:
+                    income: "0.00"
+                    expense: "28.50"
+                    balance: "-28.50"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidFilter"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+    post:
+      tags: ["收支流水"]
+      summary: "新增流水"
+      operationId: createEntry
+      description: "`201`，`Entry`。事务内复核有效分类和归属。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CreateEntryRequest"
+            example:
+              entryType: 0
+              amount: "28.50"
+              categoryId: "6"
+              occurredAt: "2026-12-05T12:30:00+08:00"
+              remark: "午餐"
+      responses:
+        "201":
+          description: "创建成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Entry"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  id: "31"
+                  entryType: 0
+                  amount: "28.50"
+                  categoryId: "6"
+                  categoryName: "午餐"
+                  occurredAt: "2026-12-05T12:30:00+08:00"
+                  remark: null
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/ValidatedAmount"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/entries/{entryId}:
+    patch:
+      tags: ["收支流水"]
+      summary: "编辑流水"
+      operationId: updateEntry
+      description: "`200`，`Entry`。校验变更后的分类、金额、时间和备注。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/UpdateEntryRequest"
+            example:
+              amount: "30.00"
+              remark: null
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Entry"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  id: "31"
+                  entryType: 0
+                  amount: "28.50"
+                  categoryId: "6"
+                  categoryName: "午餐"
+                  occurredAt: "2026-12-05T12:30:00+08:00"
+                  remark: null
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/ValidatedAmount"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+    delete:
+      tags: ["收支流水"]
+      summary: "单条删除"
+      operationId: deleteEntry
+      description: "`200`，`data: null`。软删除当前账本内目标正常流水。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/EntryId"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        type: "null"
+              example:
+                code: OK
+                message: "成功"
+                data: null
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidLedgerId"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/entry-selections:
+    post:
+      tags: ["收支流水"]
+      summary: "查询全选范围"
+      operationId: selectEntries
+      description: "`200`，`{entryIds}`，以服务端执行查询时的同一读视图返回全部匹配的正常流水 ID 字符串，用于初始化勾选。顺序与列表一致，空结果返回 `{entryIds: []}`。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/EntryFilters"
+            example:
+              startDate: "2026-12-01"
+              endDate: "2026-12-05"
+              entryType: 0
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/SelectedEntries"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  entryIds: ["31"]
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidFilter"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/entry-deletions:
+    post:
+      tags: ["收支流水"]
+      summary: "确认批量删除"
+      operationId: deleteEntries
+      description: "`200`，`{deletedCount}`，删除条数为非负整数。事务约束见 §6.3。 当前为设计接口。"
+      x-implementation-status: planned
+      security:
+        - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/DeleteEntriesRequest"
+            example:
+              entryIds: ["31"]
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/DeletedEntries"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  deletedCount: 1
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "403":
+          $ref: "#/components/responses/CSRF_INVALID"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "413":
+          $ref: "#/components/responses/PAYLOAD_TOO_LARGE"
+        "415":
+          $ref: "#/components/responses/UNSUPPORTED_MEDIA_TYPE"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/statistics/monthly-summary:
+    get:
+      tags: ["统计分析"]
+      summary: "月度收支概览"
+      operationId: getMonthlySummary
+      description: "`200`，`{month, summary: Summary}`，使用所选自然月。 当前为设计接口。"
+      x-implementation-status: planned
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/MonthlySummary"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  month: "2026-12"
+                  summary:
+                    income: "0.00"
+                    expense: "28.50"
+                    balance: "-28.50"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidMonth"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/statistics/lifetime-summary:
+    get:
+      tags: ["统计分析"]
+      summary: "账本累计概览"
+      operationId: getLifetimeSummary
+      description: "`200`，`{summary: Summary}`，覆盖全部发生时间。 当前为设计接口。"
+      x-implementation-status: planned
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/LifetimeSummary"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  summary:
+                    income: "0.00"
+                    expense: "28.50"
+                    balance: "-28.50"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidLedgerId"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/statistics/category-breakdown:
+    get:
+      tags: ["统计分析"]
+      summary: "月度分类占比"
+      operationId: getCategoryBreakdown
+      description: "`200`，`{month, entryType, totalAmount, items: [{categoryId, categoryName, amount, ratio}]}`。总金额为当月同类型正常流水的精确总额，仅返回正金额二级分类，按金额降序、分类 ID 倒序打破并列。无数据时返回 `totalAmount: \"0.00\"` 和 `items: []`。 当前为设计接口。"
+      x-implementation-status: planned
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/Month"
+        - $ref: "#/components/parameters/EntryType"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/CategoryBreakdown"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  month: "2026-12"
+                  entryType: 0
+                  totalAmount: "28.50"
+                  items:
+                    - categoryId: "6"
+                      categoryName: "午餐"
+                      amount: "28.50"
+                      ratio: "1.00000000"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidMonth"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/statistics/monthly-trend:
+    get:
+      tags: ["统计分析"]
+      summary: "月度收支趋势"
+      operationId: getMonthlyTrend
+      description: "`200`，`{year, items: [{month, income, expense}]}`，`month` 使用 `YYYY-MM`，按所选自然年的一月至十二月返回 12 项，无流水时两项金额均为 `\"0.00\"`。 当前为设计接口。"
+      x-implementation-status: planned
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/Year"
+      responses:
+        "200":
+          description: "操作成功"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiSuccess"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/MonthlyTrend"
+              example:
+                code: OK
+                message: "成功"
+                data:
+                  year: "2026"
+                  items:
+                    - month: "2026-01"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-02"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-03"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-04"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-05"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-06"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-07"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-08"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-09"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-10"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-11"
+                      income: "0.00"
+                      expense: "0.00"
+                    - month: "2026-12"
+                      income: "0.00"
+                      expense: "28.50"
+                errors: []
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "500":
+          $ref: "#/components/responses/INTERNAL_ERROR"
+  /api/ledgers/{ledgerId}/entries/export:
+    get:
+      tags: ["Excel 导出"]
+      summary: "下载流水查询结果"
+      operationId: exportEntries
+      description: "`200`，一个 `.xlsx` 文件，覆盖当前请求执行时全部匹配的正常流水。按发生时点、ID 依次倒序。 当前为设计接口。"
+      x-implementation-status: planned
+      parameters:
+        - $ref: "#/components/parameters/LedgerId"
+        - $ref: "#/components/parameters/FilterKeyword"
+        - $ref: "#/components/parameters/FilterStartDate"
+        - $ref: "#/components/parameters/FilterEndDate"
+        - $ref: "#/components/parameters/FilterEntryType"
+        - $ref: "#/components/parameters/FilterCategoryId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Xlsx"
+        "400":
+          description: "VALIDATION_FAILED · 请求参数有误"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [VALIDATION_FAILED]
+              examples:
+                InvalidRequest:
+                  $ref: "#/components/examples/InvalidFilter"
+        "401":
+          $ref: "#/components/responses/AUTH_REQUIRED"
+        "404":
+          $ref: "#/components/responses/RESOURCE_NOT_FOUND"
+        "409":
+          $ref: "#/components/responses/EXPORT_EMPTY"
+        "500":
+          description: "INTERNAL_ERROR · 服务暂时不可用；EXPORT_FAILED · 流水导出失败"
+          content:
+            "application/json":
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiError"
+                  - properties:
+                      code:
+                        enum: [INTERNAL_ERROR, EXPORT_FAILED]
+              examples:
+                INTERNAL_ERROR:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: "服务暂时不可用"
+                    data: null
+                    errors: []
+                EXPORT_FAILED:
+                  value:
+                    code: EXPORT_FAILED
+                    message: "流水导出失败"
+                    data: null
+                    errors: []
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: LEDGER-SESSION
+      description: "浏览器自动携带登录 Cookie，前端不读取 JWT。"
+    CsrfCookie:
+      type: apiKey
+      in: cookie
+      name: LEDGER-CSRF
+      description: "先调用 GET /api/csrf-token 初始化，由浏览器自动携带。"
+    CsrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: "取 GET /api/csrf-token 响应的 data.csrfToken。认证身份变化后需重新初始化。"
+  parameters:
+    LedgerId:
+      name: ledgerId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    EntryId:
+      name: entryId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    FilterKeyword:
+      name: keyword
+      in: query
+      schema:
+        type: string
+        description: "备注字面包含搜索，英文字母大小写不敏感，通配字符按原字符匹配。最多 100 个用户可见字符。省略或空字符串表示不限。"
+        example: "午餐"
+    FilterStartDate:
+      name: startDate
+      in: query
+      schema:
+        type: string
+        description: "起始日，格式 YYYY-MM-DD。起止日期须成对提供，起日不得晚于止日，按北京时间覆盖所选日期全天。"
+        example: "2026-12-01"
+        format: date
+    FilterEndDate:
+      name: endDate
+      in: query
+      schema:
+        type: string
+        description: "截止日，格式 YYYY-MM-DD。起止日期须成对提供，起日不得晚于止日，按北京时间覆盖所选日期全天。"
+        example: "2026-12-05"
+        format: date
+    FilterEntryType:
+      name: entryType
+      in: query
+      schema:
+        $ref: "#/components/schemas/EntryType"
+        description: "收支类型。省略时匹配全部类型。"
+    FilterCategoryId:
+      name: categoryId
+      in: query
+      schema:
+        $ref: "#/components/schemas/Id"
+        description: "匹配本账本正常分类。一级分类展开至其正常二级分类，二级分类直接匹配。省略时不限。"
+    EntryType:
+      name: entryType
+      in: query
+      required: true
+      schema:
+        $ref: "#/components/schemas/EntryType"
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        example: 1
+        minimum: 1
+        maximum: 2147483647
+        default: 1
+    Month:
+      name: month
+      in: query
+      description: "省略时使用当前北京时间自然月。"
+      schema:
+        type: string
+        description: "北京时间自然月，格式 YYYY-MM，范围为 0001 至 9999 年，不能选择未来月份。"
+        example: "2026-12"
+        pattern: "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$"
+    Year:
+      name: year
+      in: query
+      description: "省略时使用当前北京时间自然年。"
+      schema:
+        type: string
+        description: "北京时间自然年，格式 YYYY，范围为 0001 至 9999 年，不能选择未来年份。"
+        example: "2026"
+        pattern: "^(?!0000)[0-9]{4}$"
+  headers:
+    NoStore:
+      description: "含账号或账本数据、认证凭证及下载文件的响应禁止缓存。"
+      schema:
+        type: string
+        const: no-store
+      example: no-store
+    SetAuthCookie:
+      description: "注册或登录签发 LEDGER-SESSION，固定有效期 30 天。HttpOnly，SameSite=Lax，Path=/api，生产 HTTPS 启用 Secure。同时清除旧 CSRF Cookie。"
+      schema:
+        type: string
+      example: "LEDGER-SESSION=<jwt>; Max-Age=2592000; Path=/api; HttpOnly; SameSite=Lax"
+    SetCsrfCookie:
+      description: "生成 CSRF 凭证时设置独立的 HttpOnly Cookie。已有有效 Cookie 时可复用。"
+      schema:
+        type: string
+      example: "LEDGER-CSRF=<cookie-token>; Path=/api; HttpOnly; SameSite=Lax"
+    ClearAuthCookie:
+      description: "清除当前认证 Cookie。认证边界改变后需重新初始化 CSRF。"
+      schema:
+        type: string
+      example: "LEDGER-SESSION=; Max-Age=0; Path=/api; HttpOnly; SameSite=Lax"
+    RetryAfter:
+      description: "距离可再次登录的剩余整秒数，第五次失败时为 900。"
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 900
+      example: 900
+    ContentDisposition:
+      description: "附件下载。UTF-8 filename* 使用「账本名_流水导出_北京时间yyyyMMdd.xlsx」，同时提供 ASCII 回退。"
+      schema:
+        type: string
+      example: "attachment; filename=\"ledger_entries_20261205.xlsx\"; filename*=UTF-8''%E6%97%A5%E5%B8%B8%E7%94%9F%E6%B4%BB_%E6%B5%81%E6%B0%B4%E5%AF%BC%E5%87%BA_20261205.xlsx"
+    ContainsTextAmounts:
+      description: "是否包含按原值写入的文本金额。"
+      schema:
+        type: string
+        enum: ["true", "false"]
+      example: "false"
+  responses:
+    AUTH_REQUIRED:
+      description: "AUTH_REQUIRED · 请先登录"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [AUTH_REQUIRED]
+          examples:
+            AUTH_REQUIRED:
+              value:
+                code: AUTH_REQUIRED
+                message: "请先登录"
+                data: null
+                errors: []
+    ACCOUNT_NOT_FOUND:
+      description: "ACCOUNT_NOT_FOUND · 账号不存在"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [ACCOUNT_NOT_FOUND]
+          examples:
+            ACCOUNT_NOT_FOUND:
+              value:
+                code: ACCOUNT_NOT_FOUND
+                message: "账号不存在"
+                data: null
+                errors: []
+    INVALID_PASSWORD:
+      description: "INVALID_PASSWORD · 密码错误"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [INVALID_PASSWORD]
+          examples:
+            INVALID_PASSWORD:
+              value:
+                code: INVALID_PASSWORD
+                message: "密码错误"
+                data: null
+                errors: []
+    ACCOUNT_UNAVAILABLE:
+      description: "ACCOUNT_UNAVAILABLE · 该账号已注销"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [ACCOUNT_UNAVAILABLE]
+          examples:
+            ACCOUNT_UNAVAILABLE:
+              value:
+                code: ACCOUNT_UNAVAILABLE
+                message: "该账号已注销"
+                data: null
+                errors: []
+    CSRF_INVALID:
+      description: "CSRF_INVALID · 安全凭证失效，请重试"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [CSRF_INVALID]
+          examples:
+            CSRF_INVALID:
+              value:
+                code: CSRF_INVALID
+                message: "安全凭证失效，请重试"
+                data: null
+                errors: []
+    CURRENT_PASSWORD_INVALID:
+      description: "CURRENT_PASSWORD_INVALID · 当前密码错误"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [CURRENT_PASSWORD_INVALID]
+          examples:
+            CURRENT_PASSWORD_INVALID:
+              value:
+                code: CURRENT_PASSWORD_INVALID
+                message: "当前密码错误"
+                data: null
+                errors: []
+    RESOURCE_NOT_FOUND:
+      description: "RESOURCE_NOT_FOUND · 资源不存在"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [RESOURCE_NOT_FOUND]
+          examples:
+            RESOURCE_NOT_FOUND:
+              value:
+                code: RESOURCE_NOT_FOUND
+                message: "资源不存在"
+                data: null
+                errors: []
+    ACCOUNT_NAME_TAKEN:
+      description: "ACCOUNT_NAME_TAKEN · 该账号已被注册，请更换账号"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [ACCOUNT_NAME_TAKEN]
+          examples:
+            ACCOUNT_NAME_TAKEN:
+              value:
+                code: ACCOUNT_NAME_TAKEN
+                message: "该账号已被注册，请更换账号"
+                data: null
+                errors:
+                  - field: accountName
+                    reason: ALREADY_EXISTS
+                    message: "该账号已被注册，请更换账号"
+    LEDGER_NAME_TAKEN:
+      description: "LEDGER_NAME_TAKEN · 账本名称已存在"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [LEDGER_NAME_TAKEN]
+          examples:
+            LEDGER_NAME_TAKEN:
+              value:
+                code: LEDGER_NAME_TAKEN
+                message: "账本名称已存在"
+                data: null
+                errors: []
+    CATEGORY_NAME_TAKEN:
+      description: "CATEGORY_NAME_TAKEN · 分类名称已存在"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [CATEGORY_NAME_TAKEN]
+          examples:
+            CATEGORY_NAME_TAKEN:
+              value:
+                code: CATEGORY_NAME_TAKEN
+                message: "分类名称已存在"
+                data: null
+                errors: []
+    CATEGORY_IN_USE:
+      description: "CATEGORY_IN_USE · 分类仍有正常流水引用"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [CATEGORY_IN_USE]
+          examples:
+            CATEGORY_IN_USE:
+              value:
+                code: CATEGORY_IN_USE
+                message: "分类仍有正常流水引用"
+                data: null
+                errors: []
+    EXPORT_EMPTY:
+      description: "EXPORT_EMPTY · 没有符合条件的流水可导出"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [EXPORT_EMPTY]
+          examples:
+            EXPORT_EMPTY:
+              value:
+                code: EXPORT_EMPTY
+                message: "没有符合条件的流水可导出"
+                data: null
+                errors: []
+    PAYLOAD_TOO_LARGE:
+      description: "PAYLOAD_TOO_LARGE · 请求体过大"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [PAYLOAD_TOO_LARGE]
+          examples:
+            PAYLOAD_TOO_LARGE:
+              value:
+                code: PAYLOAD_TOO_LARGE
+                message: "请求体过大"
+                data: null
+                errors: []
+    UNSUPPORTED_MEDIA_TYPE:
+      description: "UNSUPPORTED_MEDIA_TYPE · 请求应使用 JSON 格式"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [UNSUPPORTED_MEDIA_TYPE]
+          examples:
+            UNSUPPORTED_MEDIA_TYPE:
+              value:
+                code: UNSUPPORTED_MEDIA_TYPE
+                message: "请求应使用 JSON 格式"
+                data: null
+                errors: []
+    ACCOUNT_LOCKED:
+      description: "ACCOUNT_LOCKED · 账号已锁定，请稍后重试"
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [ACCOUNT_LOCKED]
+          examples:
+            ACCOUNT_LOCKED:
+              value:
+                code: ACCOUNT_LOCKED
+                message: "账号已锁定，请稍后重试"
+                data: null
+                errors: []
+    INTERNAL_ERROR:
+      description: "INTERNAL_ERROR · 服务暂时不可用"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [INTERNAL_ERROR]
+          examples:
+            INTERNAL_ERROR:
+              value:
+                code: INTERNAL_ERROR
+                message: "服务暂时不可用"
+                data: null
+                errors: []
+    EXPORT_FAILED:
+      description: "EXPORT_FAILED · 流水导出失败"
+      content:
+        "application/json":
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiError"
+              - properties:
+                  code:
+                    enum: [EXPORT_FAILED]
+          examples:
+            EXPORT_FAILED:
+              value:
+                code: EXPORT_FAILED
+                message: "流水导出失败"
+                data: null
+                errors: []
+    Xlsx:
+      description: "一个 .xlsx 文件，包含全部筛选结果，按发生时点和 ID 倒序。超出单工作表容量时在同一文件内续写，每张表保留表头。"
+      headers:
+        Content-Disposition:
+          $ref: "#/components/headers/ContentDisposition"
+        X-Contains-Text-Amounts:
+          $ref: "#/components/headers/ContainsTextAmounts"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+          schema:
+            type: string
+            format: binary
+  examples:
+    ValidatedAmount:
+      value:
+        code: VALIDATION_FAILED
+        message: "请求参数有误"
+        data: null
+        errors:
+          - field: amount
+            reason: OUT_OF_RANGE
+            message: "金额须大于 0 且最多两位小数"
+    RequiredAccountName:
+      value:
+        code: VALIDATION_FAILED
+        message: "请求参数有误"
+        data: null
+        errors:
+          - field: accountName
+            reason: REQUIRED
+            message: "此项为必填项"
+    InvalidLedgerId:
+      value:
+        code: VALIDATION_FAILED
+        message: "请求参数有误"
+        data: null
+        errors:
+          - field: ledgerId
+            reason: INVALID_FORMAT
+            message: "账本 ID 格式错误"
+    InvalidFilter:
+      value:
+        code: VALIDATION_FAILED
+        message: "请求参数有误"
+        data: null
+        errors:
+          - field: categoryId
+            reason: INVALID_FORMAT
+            message: "分类不可用"
+    InvalidCategoryName:
+      value:
+        code: VALIDATION_FAILED
+        message: "请求参数有误"
+        data: null
+        errors:
+          - field: name
+            reason: INVALID_FORMAT
+            message: "分类名称格式有误"
+    InvalidMonth:
+      value:
+        code: VALIDATION_FAILED
+        message: "请求参数有误"
+        data: null
+        errors:
+          - field: month
+            reason: OUT_OF_RANGE
+            message: "不能选择未来月份"
+    MalformedRequest:
+      value:
+        code: VALIDATION_FAILED
+        message: "请求参数有误"
+        data: null
+        errors: []
+  schemas:
+    Id:
+      type: string
+      description: "正十进制 ID 字符串，范围 1 至 9223372036854775807，无前导零。"
+      example: "18"
+      pattern: "^[1-9][0-9]{0,18}$"
+    Amount:
+      type: string
+      description: "人民币十进制字符串，输出固定两位小数。结余可为负。"
+      example: "28.50"
+      pattern: "^-?[0-9]+\\.[0-9]{2}$"
+    EntryType:
+      type: integer
+      enum: [0, 1]
+      description: "0 表示支出，1 表示收入。"
+      example: 0
+    OccurredAt:
+      type: string
+      description: "发生时间，以北京时间输出，精确到秒。"
+      example: "2026-12-05T12:30:00+08:00"
+      format: date-time
+      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+08:00$"
+    RecordedAt:
+      type: string
+      description: "创建或删除时间，以北京时间输出，保留六位小数。"
+      example: "2026-12-05T09:30:00.000000+08:00"
+      format: date-time
+      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}\\+08:00$"
+    Remark:
+      type: [string, "null"]
+      description: "备注保留内部空格和换行。"
+      example: null
+    ApiSuccess:
+      type: object
+      required: [code, message, data, errors]
+      properties:
+        code:
+          type: string
+          const: OK
+        message:
+          type: string
+          description: "面向用户的消息。"
+          example: "成功"
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+          maxItems: 0
+    ApiError:
+      type: object
+      required: [code, message, data, errors]
+      properties:
+        code:
+          type: string
+          description: "稳定的业务错误码。"
+          example: VALIDATION_FAILED
+        message:
+          type: string
+          description: "面向用户的错误信息。"
+          example: "请求参数有误"
+        data:
+          type: "null"
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+          description: "字段错误明细。无字段错误时为空数组。"
+    FieldError:
+      type: object
+      required: [field, reason, message]
+      properties:
+        field:
+          type: string
+          description: "接口字段名。数组项可使用 entryIds[0] 表示。"
+          example: amount
+        reason:
+          type: string
+          description: "稳定的英文原因标识。"
+          example: OUT_OF_RANGE
+        message:
+          type: string
+          description: "字段错误信息。"
+          example: "金额须大于 0 且最多两位小数"
+    CsrfToken:
+      type: object
+      required: [csrfToken]
+      properties:
+        csrfToken:
+          type: string
+          description: "不透明令牌。写请求将其作为 X-CSRF-Token 提交。"
+          example: example-csrf-token
+    Account:
+      type: object
+      required: [accountName]
+      properties:
+        accountName:
+          type: string
+          description: "账号名，保留输入大小写，判重与登录查找大小写不敏感。"
+          example: demo_ledger
+          pattern: "^[A-Za-z0-9_]{4,20}$"
+    RegisterRequest:
+      type: object
+      required: [accountName, password, passwordConfirmation]
+      properties:
+        accountName:
+          type: string
+          description: "账号名，保留输入大小写，判重与登录查找大小写不敏感。"
+          example: demo_ledger
+          pattern: "^[A-Za-z0-9_]{4,20}$"
+        password:
+          type: string
+          description: "新密码须包含英文字母和数字，允许特殊字符。"
+          example: "Example2026!"
+          format: password
+          minLength: 8
+          maxLength: 20
+          writeOnly: true
+          pattern: "^(?=[\\s\\S]*[A-Za-z])(?=[\\s\\S]*[0-9])[\\s\\S]+$"
+        passwordConfirmation:
+          type: string
+          description: "确认值必须与对应的新密码完全一致。"
+          example: "Example2026!"
+          format: password
+          minLength: 8
+          maxLength: 20
+          writeOnly: true
+      additionalProperties: false
+    LoginRequest:
+      type: object
+      required: [accountName, password]
+      properties:
+        accountName:
+          type: string
+          description: "账号名，保留输入大小写，判重与登录查找大小写不敏感。"
+          example: demo_ledger
+          pattern: "^[A-Za-z0-9_]{4,20}$"
+        password:
+          type: string
+          description: "现有密码，按输入原值核验。"
+          example: "Example2026!"
+          format: password
+          minLength: 8
+          maxLength: 20
+          writeOnly: true
+      additionalProperties: false
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword, newPasswordConfirmation]
+      properties:
+        currentPassword:
+          type: string
+          description: "现有密码，按输入原值核验。"
+          example: "Example2026!"
+          format: password
+          minLength: 8
+          maxLength: 20
+          writeOnly: true
+        newPassword:
+          type: string
+          description: "新密码须包含英文字母和数字，允许特殊字符。"
+          example: "Example2026!"
+          format: password
+          minLength: 8
+          maxLength: 20
+          writeOnly: true
+          pattern: "^(?=[\\s\\S]*[A-Za-z])(?=[\\s\\S]*[0-9])[\\s\\S]+$"
+        newPasswordConfirmation:
+          type: string
+          description: "确认值必须与对应的新密码完全一致。"
+          example: "Example2026!"
+          format: password
+          minLength: 8
+          maxLength: 20
+          writeOnly: true
+      additionalProperties: false
+    CancelAccountRequest:
+      type: object
+      required: [currentPassword]
+      properties:
+        currentPassword:
+          type: string
+          description: "现有密码，按输入原值核验。"
+          example: "Example2026!"
+          format: password
+          minLength: 8
+          maxLength: 20
+          writeOnly: true
+      additionalProperties: false
+    Ledger:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+          description: "1 至 12 个字符，允许汉字、英文字母和数字。"
+          example: "日常生活"
+          minLength: 1
+          maxLength: 12
+        createdAt:
+          $ref: "#/components/schemas/RecordedAt"
+    TrashedLedger:
+      type: object
+      required: [id, name, deletedAt, remainingDays]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+          description: "1 至 12 个字符，允许汉字、英文字母和数字。"
+          example: "日常生活"
+          minLength: 1
+          maxLength: 12
+        deletedAt:
+          $ref: "#/components/schemas/RecordedAt"
+        remainingDays:
+          type: integer
+          example: 12
+          minimum: 1
+          maximum: 30
+          description: "剩余时长除以 24 小时向上取整。"
+    NameRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: "1 至 12 个字符，允许汉字、英文字母和数字。"
+          example: "日常生活"
+          minLength: 1
+          maxLength: 12
+      additionalProperties: false
+    Category:
+      type: object
+      required: [id, parentCategoryId, entryType, name]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          example: "6"
+        parentCategoryId:
+          anyOf:
+            - $ref: "#/components/schemas/Id"
+            - type: "null"
+          example: null
+        entryType:
+          $ref: "#/components/schemas/EntryType"
+        name:
+          type: string
+          description: "1 至 12 个字符，允许汉字、英文字母和数字。"
+          example: "午餐"
+          minLength: 1
+          maxLength: 12
+    CategoryTreeChild:
+      type: object
+      required: [id, parentCategoryId, entryType, name, amount]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          example: "6"
+        parentCategoryId:
+          $ref: "#/components/schemas/Id"
+          example: "5"
+        entryType:
+          $ref: "#/components/schemas/EntryType"
+        name:
+          type: string
+          description: "1 至 12 个字符，允许汉字、英文字母和数字。"
+          example: "午餐"
+          minLength: 1
+          maxLength: 12
+        amount:
+          $ref: "#/components/schemas/Amount"
+    CategoryTreeNode:
+      type: object
+      required: [id, parentCategoryId, entryType, name, amount, children]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          example: "5"
+        parentCategoryId:
+          type: "null"
+        entryType:
+          $ref: "#/components/schemas/EntryType"
+        name:
+          type: string
+          description: "1 至 12 个字符，允许汉字、英文字母和数字。"
+          example: "餐饮"
+          minLength: 1
+          maxLength: 12
+        amount:
+          $ref: "#/components/schemas/Amount"
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryTreeChild"
+    CreateCategoryRequest:
+      type: object
+      required: [name, entryType]
+      properties:
+        name:
+          type: string
+          description: "1 至 12 个字符，允许汉字、英文字母和数字。"
+          example: "午餐"
+          minLength: 1
+          maxLength: 12
+        entryType:
+          $ref: "#/components/schemas/EntryType"
+        parentCategoryId:
+          anyOf:
+            - $ref: "#/components/schemas/Id"
+            - type: "null"
+          example: null
+          default: null
+          description: "省略或为 null 时创建一级分类。非空时必须是同账本同收支类型的正常一级分类。"
+      additionalProperties: false
+    CategoryNameRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: "1 至 12 个字符，允许汉字、英文字母和数字。"
+          example: "餐饮"
+          minLength: 1
+          maxLength: 12
+      additionalProperties: false
+    Entry:
+      type: object
+      required: [id, entryType, amount, categoryId, categoryName, occurredAt, remark]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          example: "31"
+        entryType:
+          $ref: "#/components/schemas/EntryType"
+        amount:
+          $ref: "#/components/schemas/Amount"
+        categoryId:
+          $ref: "#/components/schemas/Id"
+          example: "6"
+        categoryName:
+          type: string
+          description: "当前二级分类的名称。"
+          example: "午餐"
+        occurredAt:
+          $ref: "#/components/schemas/OccurredAt"
+        remark:
+          $ref: "#/components/schemas/Remark"
+    Summary:
+      type: object
+      required: [income, expense, balance]
+      properties:
+        income:
+          $ref: "#/components/schemas/Amount"
+          example: "0.00"
+        expense:
+          $ref: "#/components/schemas/Amount"
+          example: "28.50"
+        balance:
+          $ref: "#/components/schemas/Amount"
+          description: "收入减支出。"
+          example: "-28.50"
+    EntryPage:
+      type: object
+      required: [items, page, pageSize, total, totalPages, summary]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Entry"
+        page:
+          type: integer
+          example: 1
+          minimum: 1
+          description: "超过有效范围时回落到最后一页。空结果时为 1。"
+        pageSize:
+          type: integer
+          example: 20
+          const: 20
+        total:
+          type: integer
+          example: 1
+          minimum: 0
+        totalPages:
+          type: integer
+          example: 1
+          minimum: 0
+        summary:
+          $ref: "#/components/schemas/Summary"
+    CreateEntryRequest:
+      type: object
+      required: [categoryId, amount]
+      properties:
+        entryType:
+          $ref: "#/components/schemas/EntryType"
+          default: 0
+        categoryId:
+          $ref: "#/components/schemas/Id"
+          description: "当前账本下同类型的正常二级分类。"
+        amount:
+          type: string
+          description: "大于零且不超过 99999999999999999.99 的人民币十进制字符串，最多两位小数。"
+          example: "28.50"
+          pattern: "^[0-9]+(\\.[0-9]{1,2})?$"
+        occurredAt:
+          $ref: "#/components/schemas/OccurredAt"
+          description: "最早 0001-01-01T00:00:00+08:00，不得晚于当前时点。新增省略时采用当前北京时间，精确到秒。"
+        remark:
+          $ref: "#/components/schemas/Remark"
+          description: "裁剪首尾空格后最多 100 个用户可见字符，保留内部空格和换行。空字符串归一为 null，显式 null 清空。新增省略时为 null。"
+      additionalProperties: false
+    UpdateEntryRequest:
+      type: object
+      properties:
+        categoryId:
+          $ref: "#/components/schemas/Id"
+          description: "当前账本下同类型的正常二级分类。"
+        amount:
+          type: string
+          description: "大于零且不超过 99999999999999999.99 的人民币十进制字符串，最多两位小数。"
+          example: "28.50"
+          pattern: "^[0-9]+(\\.[0-9]{1,2})?$"
+        occurredAt:
+          $ref: "#/components/schemas/OccurredAt"
+          description: "最早 0001-01-01T00:00:00+08:00，不得晚于当前时点。新增省略时采用当前北京时间，精确到秒。"
+        remark:
+          $ref: "#/components/schemas/Remark"
+          description: "裁剪首尾空格后最多 100 个用户可见字符，保留内部空格和换行。空字符串归一为 null，显式 null 清空。新增省略时为 null。"
+      additionalProperties: false
+      minProperties: 1
+      description: "至少填写一个可编辑字段。省略字段保持原值。"
+    EntryFilters:
+      type: object
+      properties:
+        keyword:
+          type: string
+          description: "备注字面包含搜索，英文字母大小写不敏感，通配字符按原字符匹配。最多 100 个用户可见字符。省略或空字符串表示不限。"
+          example: "午餐"
+        startDate:
+          type: string
+          description: "起始日，格式 YYYY-MM-DD。起止日期须成对提供，起日不得晚于止日，按北京时间覆盖所选日期全天。"
+          example: "2026-12-01"
+          format: date
+        endDate:
+          type: string
+          description: "截止日，格式 YYYY-MM-DD。起止日期须成对提供，起日不得晚于止日，按北京时间覆盖所选日期全天。"
+          example: "2026-12-05"
+          format: date
+        entryType:
+          $ref: "#/components/schemas/EntryType"
+          description: "收支类型。省略时匹配全部类型。"
+        categoryId:
+          $ref: "#/components/schemas/Id"
+          description: "匹配本账本正常分类。一级分类展开至其正常二级分类，二级分类直接匹配。省略时不限。"
+      additionalProperties: false
+      description: "条件按 AND 组合，支持用空对象表示无筛选。若收支类型和分类分别合法但相互不匹配，则结果为空。"
+      dependentRequired:
+        startDate: [endDate]
+        endDate: [startDate]
+    SelectedEntries:
+      type: object
+      required: [entryIds]
+      properties:
+        entryIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Id"
+          example: ["31"]
+    DeleteEntriesRequest:
+      type: object
+      required: [entryIds]
+      properties:
+        entryIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Id"
+          minItems: 1
+          example: ["31"]
+          description: "最终勾选的 ID。服务端去重，数组大小受请求报文上限约束。"
+      additionalProperties: false
+    DeletedEntries:
+      type: object
+      required: [deletedCount]
+      properties:
+        deletedCount:
+          type: integer
+          example: 1
+          minimum: 0
+    MonthlySummary:
+      type: object
+      required: [month, summary]
+      properties:
+        month:
+          type: string
+          description: "北京时间自然月，格式 YYYY-MM，范围为 0001 至 9999 年，不能选择未来月份。"
+          example: "2026-12"
+          pattern: "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$"
+        summary:
+          $ref: "#/components/schemas/Summary"
+    LifetimeSummary:
+      type: object
+      required: [summary]
+      properties:
+        summary:
+          $ref: "#/components/schemas/Summary"
+    CategoryShareItem:
+      type: object
+      required: [categoryId, categoryName, amount, ratio]
+      properties:
+        categoryId:
+          $ref: "#/components/schemas/Id"
+          example: "6"
+        categoryName:
+          type: string
+          description: "当前二级分类名。"
+          example: "午餐"
+        amount:
+          $ref: "#/components/schemas/Amount"
+        ratio:
+          type: string
+          description: "占比在 0 到 1 之间，四舍五入保留八位小数。"
+          example: "1.00000000"
+          pattern: "^(0\\.[0-9]{8}|1\\.00000000)$"
+    CategoryBreakdown:
+      type: object
+      required: [month, entryType, totalAmount, items]
+      properties:
+        month:
+          type: string
+          description: "北京时间自然月，格式 YYYY-MM，范围为 0001 至 9999 年，不能选择未来月份。"
+          example: "2026-12"
+          pattern: "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$"
+        entryType:
+          $ref: "#/components/schemas/EntryType"
+        totalAmount:
+          $ref: "#/components/schemas/Amount"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryShareItem"
+    MonthlyTrendItem:
+      type: object
+      required: [month, income, expense]
+      properties:
+        month:
+          type: string
+          description: "北京时间自然月，格式 YYYY-MM，范围为 0001 至 9999 年，不能选择未来月份。"
+          example: "2026-12"
+          pattern: "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$"
+        income:
+          $ref: "#/components/schemas/Amount"
+        expense:
+          $ref: "#/components/schemas/Amount"
+    MonthlyTrend:
+      type: object
+      required: [year, items]
+      properties:
+        year:
+          type: string
+          description: "北京时间自然年，格式 YYYY，范围为 0001 至 9999 年，不能选择未来年份。"
+          example: "2026"
+          pattern: "^(?!0000)[0-9]{4}$"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlyTrendItem"
+          minItems: 12
+          maxItems: 12
+          description: "按一月至十二月排序，无流水的月份金额填 0.00。"
+    Ledgers:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ledger"
+    TrashedLedgers:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrashedLedger"
+    CategoryTree:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryTreeNode"
