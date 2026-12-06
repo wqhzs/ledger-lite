@@ -62,4 +62,4 @@ pnpm dev
 - 在 `frontend` 运行 `pnpm typecheck` 检查 TypeScript 和 Vue 组件类型。`pnpm build` 先检查类型，再生成 `frontend/dist/` 静态产物。`pnpm preview` 支持本地构建预览和同源 API 转发。
 - 后端基础包为 `com.ledgerlite`。随后按设计在 `modules` 下增加业务模块，认证与会话过滤器放在 `security`，清理任务放在 `jobs`。
 - 前端路由、会话展示状态和 HTTP 客户端分别位于 `src/router`、`src/stores` 和 `src/api`。后续业务页面按设计归入 `src/views`。登录、退出等认证边界变更成功后，调用 `resetCsrfToken()` 清除旧令牌，下一次写请求会初始化新凭证。
-- 注册和登录共用 CSRF 初始化、JWT 签发和 MySQL 会话校验。连续输错 5 次会锁定新登录 15 分钟。退出及账本业务在对应功能阶段实现。
+- 注册和登录共用 CSRF 初始化、JWT 签发和 MySQL 会话校验。连续输错 5 次会锁定新登录 15 分钟。退出登录入口位于右上角账号菜单，确认后撤销当前会话，并将同一浏览器的标签页带回登录页。

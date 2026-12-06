@@ -122,6 +122,6 @@ async function submit() {
       />
     </ElFormItem>
     <p v-if="submitError" class="submit-error" role="alert">{{ submitError }}</p>
-    <ElButton class="submit" type="primary" native-type="submit" :loading="submitting">注册并登录</ElButton>
+    <ElButton class="submit auth-action" type="primary" native-type="submit" :loading="submitting">注册并登录</ElButton>
   </AuthForm>
 </template>

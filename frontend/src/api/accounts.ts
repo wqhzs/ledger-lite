@@ -1,4 +1,4 @@
-import { requestApi, resetCsrfToken } from './client'
+import { getApiError, requestApi, resetCsrfToken } from './client'
 
 export interface Account {
   accountName: string
@@ -28,4 +28,15 @@ export async function loginAccount(credentials: LoginRequest): Promise<Account> 
   const account = await requestApi<Account, LoginRequest>({ method: 'post', url: '/sessions', data: credentials })
   resetCsrfToken()
   return account
+}
+
+export async function logoutAccount(): Promise<void> {
+  // 其他标签页可能已更新共享的 CSRF Cookie，退出前按当前 Cookie 初始化凭证。
+  resetCsrfToken()
+  try {
+    await requestApi<null>({ method: 'delete', url: '/sessions/current' })
+  } catch (error) {
+    if (getApiError(error)?.data?.code !== 'AUTH_REQUIRED') throw error
+  }
+  resetCsrfToken()
 }

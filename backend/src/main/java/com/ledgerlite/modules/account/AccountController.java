@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -53,6 +54,15 @@ public class AccountController {
     @GetMapping("/api/accounts/me")
     public ApiResponse<AccountView> currentAccount(@AuthenticationPrincipal AccountPrincipal account) {
         return ApiResponse.success(new AccountView(account.accountName()));
+    }
+
+    @DeleteMapping("/api/sessions/current")
+    public ApiResponse<Void> logout(@AuthenticationPrincipal AccountPrincipal account, HttpServletRequest request,
+                                    HttpServletResponse response) {
+        accounts.logout(account);
+        response.addHeader(HttpHeaders.SET_COOKIE, tokens.expiredCookie().toString());
+        csrfTokens.saveToken(null, request, response);
+        return ApiResponse.success(null);
     }
 
     // 只返回页面需要显示的账号名，内部账号 ID 和会话凭证不进入 JSON 响应。

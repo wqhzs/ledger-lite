@@ -18,6 +18,9 @@ interface AccountMapper extends BaseMapper<Account> {
             """)
     LoginAccount findForLogin(@Param("accountNameKey") String accountNameKey);
 
+    @Select("SELECT id FROM account WHERE id = #{id} FOR UPDATE")
+    Long lockById(@Param("id") long id);
+
     @Update("""
             UPDATE account SET failed_login_count = #{count}, locked_until = #{lockedUntil}, updated_at = #{now}
             WHERE id = #{id}

@@ -63,7 +63,7 @@ public class SecurityConfig {
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver
     ) throws Exception {
         return http
-                // 还原已有 Cookie 的身份不触发重新登录，CSRF 凭证只在成功建立新会话时轮换。
+                // 还原已有 Cookie 的身份不触发重新登录，CSRF 凭证在建立或退出会话时清除。
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

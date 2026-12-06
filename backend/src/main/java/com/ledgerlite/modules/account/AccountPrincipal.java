@@ -1,4 +1,6 @@
 package com.ledgerlite.modules.account;
 
-public record AccountPrincipal(long accountId, String accountName) {
+import java.util.UUID;
+
+public record AccountPrincipal(long accountId, String accountName, UUID sessionId) {
 }

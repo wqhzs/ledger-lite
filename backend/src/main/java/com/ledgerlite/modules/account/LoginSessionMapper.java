@@ -4,6 +4,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
 
@@ -26,5 +27,14 @@ interface LoginSessionMapper {
               AND login_session.expires_at > UTC_TIMESTAMP(6)
               AND account.cancelled_at IS NULL
             """)
-    AccountPrincipal findActiveAccount(@Param("tokenId") byte[] tokenId);
+    ActiveAccount findActiveAccount(@Param("tokenId") byte[] tokenId);
+
+    @Update("""
+            UPDATE login_session SET revoked_at = UTC_TIMESTAMP(6)
+            WHERE account_id = #{accountId} AND session_token_id = #{tokenId} AND revoked_at IS NULL
+            """)
+    void revokeSession(@Param("accountId") long accountId, @Param("tokenId") byte[] tokenId);
+
+    record ActiveAccount(long accountId, String accountName) {
+    }
 }

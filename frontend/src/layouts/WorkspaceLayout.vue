@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
+import { ElAlert, ElButton, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
+import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/dropdown/style/css'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { logoutAccount } from '../api/accounts'
+import { getApiError } from '../api/client'
 import AppBrand from '../components/AppBrand.vue'
-import { useSessionStore } from '../stores/session'
+import { sessionChannel, useSessionStore } from '../stores/session'
 
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const collapsed = ref(false)
+const showLogoutDialog = ref(false)
+const loggingOut = ref(false)
+const logoutError = ref('')
 const ledgerId = computed(() => typeof route.params.ledgerId === 'string' ? route.params.ledgerId : undefined)
 const pageTitle = computed(() => ledgerId.value
   ? `账本 ${ledgerId.value} / ${route.meta.title}`
@@ -21,9 +27,28 @@ const ledgerModules = [
   { name: 'statistics', icon: '◫', label: '统计' },
 ]
 
-function openAccountPage(name: string | number | object) {
-  if (name === 'account' || name === 'login') {
-    router.push({ name })
+function handleAccountCommand(command: string | number | object) {
+  if (command === 'account') {
+    void router.push({ name: 'account' })
+  } else if (command === 'logout') {
+    logoutError.value = ''
+    showLogoutDialog.value = true
+  }
+}
+
+async function confirmLogout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  logoutError.value = ''
+  try {
+    await logoutAccount()
+    showLogoutDialog.value = false
+    session.clear()
+    sessionChannel.postMessage('logout')
+  } catch (error) {
+    logoutError.value = getApiError(error)?.data?.message || '退出登录失败，请检查连接后重试。'
+  } finally {
+    loggingOut.value = false
   }
 }
 </script>
@@ -76,7 +101,7 @@ function openAccountPage(name: string | number | object) {
     <div class="workspace-body">
       <header class="topbar">
         <h1 id="page-title">{{ pageTitle }}</h1>
-        <ElDropdown trigger="click" @command="openAccountPage">
+        <ElDropdown trigger="click" @command="handleAccountCommand">
           <button type="button" class="account-trigger" aria-label="账号菜单">
             <span aria-hidden="true">◉</span>
             <span>{{ session.account?.accountName ?? '账号' }}</span>
@@ -84,8 +109,7 @@ function openAccountPage(name: string | number | object) {
           <template #dropdown>
             <ElDropdownMenu>
               <ElDropdownItem command="account">账号设置</ElDropdownItem>
-              <ElDropdownItem v-if="!session.account" command="login">登录</ElDropdownItem>
-              <ElDropdownItem disabled>退出登录</ElDropdownItem>
+              <ElDropdownItem command="logout">退出登录</ElDropdownItem>
             </ElDropdownMenu>
           </template>
         </ElDropdown>
@@ -94,6 +118,21 @@ function openAccountPage(name: string | number | object) {
         <RouterView />
       </main>
     </div>
+    <ElDialog
+      v-model="showLogoutDialog"
+      title="退出登录"
+      width="min(420px, calc(100vw - 32px))"
+      :close-on-click-modal="!loggingOut"
+      :close-on-press-escape="!loggingOut"
+      :show-close="!loggingOut"
+    >
+      <p>确定退出当前会话吗？</p>
+      <ElAlert v-if="logoutError" :title="logoutError" type="error" :closable="false" />
+      <template #footer>
+        <ElButton :disabled="loggingOut" @click="showLogoutDialog = false">取消</ElButton>
+        <ElButton class="auth-action" type="primary" :loading="loggingOut" @click="confirmLogout">确认退出</ElButton>
+      </template>
+    </ElDialog>
   </div>
 </template>
 

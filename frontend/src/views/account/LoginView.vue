@@ -108,6 +108,6 @@ async function submit() {
     </ElFormItem>
     <p v-if="isLocked" class="submit-error" role="status">账号已锁定，请在 {{ remainingTime }}后重试。</p>
     <p v-else-if="submitError" class="submit-error" role="alert">{{ submitError }}</p>
-    <ElButton class="submit" type="primary" native-type="submit" :loading="submitting" :disabled="isLocked">登录</ElButton>
+    <ElButton class="submit auth-action" type="primary" native-type="submit" :loading="submitting" :disabled="isLocked">登录</ElButton>
   </AuthForm>
 </template>

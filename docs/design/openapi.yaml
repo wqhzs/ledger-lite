@@ -240,8 +240,8 @@ paths:
       tags: ["账号管理"]
       summary: "退出当前会话"
       operationId: deleteCurrentSession
-      description: "`200`，`data: null`。撤销当前会话并清除认证 Cookie。其他设备会话继续有效。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`data: null`。撤销当前会话并清除认证及 CSRF Cookie。其他设备会话继续有效。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       responses:

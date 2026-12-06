@@ -59,12 +59,20 @@ public class SessionTokens {
     }
 
     public ResponseCookie cookie(String token, Instant expiresAt) {
+        return cookie(token, Math.max(0, expiresAt.getEpochSecond() - Instant.now().getEpochSecond()));
+    }
+
+    public ResponseCookie expiredCookie() {
+        return cookie("", 0);
+    }
+
+    private ResponseCookie cookie(String token, long maxAge) {
         return ResponseCookie.from(COOKIE_NAME, token)
                 .path("/api")
                 .httpOnly(true)
                 .secure(secureCookies)
                 .sameSite("Lax")
-                .maxAge(Math.max(0, expiresAt.getEpochSecond() - Instant.now().getEpochSecond()))
+                .maxAge(maxAge)
                 .build();
     }
 

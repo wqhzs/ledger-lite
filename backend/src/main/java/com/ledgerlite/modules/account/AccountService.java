@@ -104,7 +104,16 @@ public class AccountService {
     }
 
     public AccountPrincipal findActiveAccount(UUID sessionId) {
-        return sessions.findActiveAccount(SessionTokens.toBytes(sessionId));
+        var account = sessions.findActiveAccount(SessionTokens.toBytes(sessionId));
+        return account == null ? null : new AccountPrincipal(account.accountId(), account.accountName(), sessionId);
+    }
+
+    @Transactional
+    public void logout(AccountPrincipal account) {
+        // 与登录及其他会话变更使用相同的锁顺序，先锁账号，再撤销当前会话。
+        if (accounts.lockById(account.accountId()) != null) {
+            sessions.revokeSession(account.accountId(), SessionTokens.toBytes(account.sessionId()));
+        }
     }
 
     record SignedInAccount(String accountName, String token, Instant expiresAt) {
