@@ -29,6 +29,14 @@ interface LoginSessionMapper {
             """)
     ActiveAccount findActiveAccount(@Param("tokenId") byte[] tokenId);
 
+    @Select("""
+            SELECT id FROM login_session
+            WHERE session_token_id = #{tokenId} AND account_id = #{accountId}
+              AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP(6)
+            FOR SHARE
+            """)
+    Long lockActiveSession(@Param("accountId") long accountId, @Param("tokenId") byte[] tokenId);
+
     @Update("""
             UPDATE login_session SET revoked_at = UTC_TIMESTAMP(6)
             WHERE account_id = #{accountId} AND session_token_id = #{tokenId} AND revoked_at IS NULL

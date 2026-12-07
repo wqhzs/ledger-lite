@@ -10,3 +10,7 @@ export async function listLedgers(): Promise<Ledger[]> {
   const { items } = await requestApi<{ items: Ledger[] }>({ url: '/ledgers' })
   return items
 }
+
+export function createLedger(name: string): Promise<Ledger> {
+  return requestApi<Ledger, { name: string }>({ method: 'post', url: '/ledgers', data: { name } })
+}

@@ -21,6 +21,9 @@ interface AccountMapper extends BaseMapper<Account> {
     @Select("SELECT id FROM account WHERE id = #{id} FOR UPDATE")
     Long lockById(@Param("id") long id);
 
+    @Select("SELECT id FROM account WHERE id = #{id} AND cancelled_at IS NULL FOR SHARE")
+    Long lockActiveForWrite(@Param("id") long id);
+
     @Update("""
             UPDATE account SET failed_login_count = #{count}, locked_until = #{lockedUntil}, updated_at = #{now}
             WHERE id = #{id}

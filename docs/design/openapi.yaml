@@ -473,8 +473,8 @@ paths:
       tags: ["账本管理"]
       summary: "创建账本"
       operationId: createLedger
-      description: "`201`，`Ledger`。同事务初始化功能设计 §5.1 的全套预置分类，任何一步失败整体回滚。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`201`，`Ledger`。同事务初始化功能设计 §5.1 的全套预置分类，任何一步失败整体回滚。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       requestBody:

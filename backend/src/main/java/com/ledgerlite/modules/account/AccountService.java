@@ -7,6 +7,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
@@ -106,6 +107,15 @@ public class AccountService {
     public AccountPrincipal findActiveAccount(UUID sessionId) {
         var account = sessions.findActiveAccount(SessionTokens.toBytes(sessionId));
         return account == null ? null : new AccountPrincipal(account.accountId(), account.accountName(), sessionId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireActiveSessionForWrite(AccountPrincipal account) {
+        // 持有账号共享锁直到业务提交，与会话撤销和账号状态更新互斥。
+        if (accounts.lockActiveForWrite(account.accountId()) == null
+                || sessions.lockActiveSession(account.accountId(), SessionTokens.toBytes(account.sessionId())) == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "请先登录", List.of());
+        }
     }
 
     @Transactional

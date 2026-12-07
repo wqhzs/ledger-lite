@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { ElAlert, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
+import { ElAlert, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage } from 'element-plus'
+import 'element-plus/es/components/message/style/css'
 import { onMounted, ref } from 'vue'
 import { getApiError } from '../../api/client'
 import { listLedgers } from '../../api/ledgers'
 import type { Ledger } from '../../api/ledgers'
+import CreateLedgerDialog from './CreateLedgerDialog.vue'
 
 const ledgers = ref<Ledger[]>([])
 const loading = ref(true)
 const loadError = ref('')
+const showCreateDialog = ref(false)
 
 async function loadLedgers() {
   loading.value = true
@@ -26,6 +29,12 @@ function displayCreatedAt(createdAt: string) {
   return createdAt.slice(0, 16).replace('T', ' ')
 }
 
+function onLedgerCreated(ledger: Ledger) {
+  ledgers.value = [ledger, ...ledgers.value]
+  ElMessage.success({ message: '账本创建成功', placement: 'top', duration: 3000 })
+  void loadLedgers()
+}
+
 onMounted(loadLedgers)
 </script>
 
@@ -38,9 +47,13 @@ onMounted(loadLedgers)
     </div>
 
     <div class="ledger-grid">
-      <button class="ledger-card new-ledger" type="button" disabled>
+      <button
+        class="ledger-card new-ledger"
+        type="button"
+        :disabled="loading"
+        @click="showCreateDialog = true"
+      >
         <span><span aria-hidden="true">＋</span> 新建账本</span>
-        <small>暂未开放</small>
       </button>
       <article v-for="ledger in ledgers" :key="ledger.id" class="ledger-card existing-ledger">
         <RouterLink class="ledger-link" :to="{ name: 'transactions', params: { ledgerId: ledger.id } }">
@@ -59,6 +72,7 @@ onMounted(loadLedgers)
       </article>
     </div>
     <p v-if="!loading && !loadError && ledgers.length === 0" role="status" class="list-status">暂无账本</p>
+    <CreateLedgerDialog v-model="showCreateDialog" @created="onLedgerCreated" />
   </section>
 </template>
 
@@ -89,8 +103,17 @@ onMounted(loadLedgers)
   font-weight: 700;
 }
 
-.new-ledger small {
-  font-weight: 400;
+.new-ledger:not(:disabled) {
+  cursor: pointer;
+}
+
+.new-ledger:not(:disabled):hover {
+  background: #dff2ed;
+}
+
+.new-ledger:focus-visible {
+  outline: 2px solid #12685d;
+  outline-offset: 2px;
 }
 
 .existing-ledger {

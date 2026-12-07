@@ -1,35 +1,70 @@
 package com.ledgerlite.modules.ledger;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.ledgerlite.common.api.ApiException;
 import com.ledgerlite.common.api.ApiResponse;
+import com.ledgerlite.common.api.ApiResponse.FieldError;
 import com.ledgerlite.modules.account.AccountPrincipal;
+import com.ledgerlite.modules.ledger.LedgerMapper.LedgerRow;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @RestController
 public class LedgerController {
     private static final ZoneOffset BEIJING_OFFSET = ZoneOffset.ofHours(8);
     private static final DateTimeFormatter RECORDED_AT_FORMAT =
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSXXX");
+    private static final Pattern LEDGER_NAME = Pattern.compile("[\\p{IsHan}A-Za-z0-9]{1,12}");
 
     private final LedgerMapper ledgers;
+    private final LedgerService ledgerService;
 
-    LedgerController(LedgerMapper ledgers) {
+    LedgerController(LedgerMapper ledgers, LedgerService ledgerService) {
         this.ledgers = ledgers;
+        this.ledgerService = ledgerService;
     }
 
     @GetMapping("/api/ledgers")
     public ApiResponse<LedgerList> listLedgers(@AuthenticationPrincipal AccountPrincipal account) {
         var items = ledgers.findActiveByAccount(account.accountId()).stream()
-                .map(row -> new LedgerView(Long.toString(row.id()), row.name(),
-                        row.createdAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(BEIJING_OFFSET)
-                                .format(RECORDED_AT_FORMAT)))
+                .map(LedgerController::toView)
                 .toList();
         return ApiResponse.success(new LedgerList(items));
+    }
+
+    @PostMapping(path = "/api/ledgers", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<LedgerView> createLedger(@AuthenticationPrincipal AccountPrincipal account,
+                                                 @RequestBody JsonNode body) {
+        if (!body.isObject() || body.size() > (body.has("name") ? 1 : 0)) {
+            throw ApiException.validationFailed(List.of());
+        }
+        var name = body.path("name");
+        if (name.isMissingNode() || name.isNull() || (name.isTextual() && name.textValue().isEmpty())) {
+            throw ApiException.validationFailed(List.of(new FieldError("name", "REQUIRED", "请输入账本名称")));
+        }
+        if (!name.isTextual() || !LEDGER_NAME.matcher(name.textValue()).matches()) {
+            throw ApiException.validationFailed(List.of(new FieldError("name", "INVALID_FORMAT",
+                    "使用 1–12 个中文、英文字母或数字")));
+        }
+        return ApiResponse.success(toView(ledgerService.createLedger(account, name.textValue())));
+    }
+
+    private static LedgerView toView(LedgerRow row) {
+        return new LedgerView(Long.toString(row.id()), row.name(),
+                row.createdAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(BEIJING_OFFSET)
+                        .format(RECORDED_AT_FORMAT));
     }
 
     public record LedgerList(List<LedgerView> items) {
