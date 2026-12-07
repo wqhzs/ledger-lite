@@ -440,8 +440,8 @@ paths:
       tags: ["账本管理"]
       summary: "列出正常账本"
       operationId: listLedgers
-      description: "`200`，`{items: Ledger[]}`，按创建时间及 ID 倒序。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{items: Ledger[]}`。仅返回当前账号未删除的账本，按创建时间及 ID 倒序。"
+      x-implementation-status: implemented
       responses:
         "200":
           description: "操作成功"

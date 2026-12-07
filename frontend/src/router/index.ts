@@ -6,6 +6,7 @@ import { useSessionStore } from '../stores/session'
 import LoginView from '../views/account/LoginView.vue'
 import RegisterView from '../views/account/RegisterView.vue'
 import EmptyPage from '../views/EmptyPage.vue'
+import LedgerListView from '../views/ledger/LedgerListView.vue'
 import SetupView from '../views/SetupView.vue'
 
 declare module 'vue-router' {
@@ -24,7 +25,7 @@ export const router = createRouter({
       meta: { requiresSession: true },
       children: [
         { path: '', redirect: { name: 'ledgers' } },
-        { path: 'ledgers', name: 'ledgers', component: EmptyPage, meta: { title: '我的账本' } },
+        { path: 'ledgers', name: 'ledgers', component: LedgerListView, meta: { title: '我的账本' } },
         { path: 'trash', name: 'trash', component: EmptyPage, meta: { title: '账本回收站' } },
         { path: 'account', name: 'account', component: EmptyPage, meta: { title: '账号设置' } },
         {
