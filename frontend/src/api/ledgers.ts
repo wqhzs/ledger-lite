@@ -14,3 +14,11 @@ export async function listLedgers(): Promise<Ledger[]> {
 export function createLedger(name: string): Promise<Ledger> {
   return requestApi<Ledger, { name: string }>({ method: 'post', url: '/ledgers', data: { name } })
 }
+
+export function renameLedger(ledgerId: string, name: string): Promise<Ledger> {
+  return requestApi<Ledger, { name: string }>({ method: 'patch', url: `/ledgers/${ledgerId}`, data: { name } })
+}
+
+export function trashLedger(ledgerId: string): Promise<null> {
+  return requestApi<null>({ method: 'delete', url: `/ledgers/${ledgerId}` })
+}

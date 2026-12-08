@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { ElAlert, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage } from 'element-plus'
+import { ElAlert, ElButton, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import { onMounted, ref } from 'vue'
 import { getApiError } from '../../api/client'
-import { listLedgers } from '../../api/ledgers'
+import { listLedgers, trashLedger } from '../../api/ledgers'
 import type { Ledger } from '../../api/ledgers'
-import CreateLedgerDialog from './CreateLedgerDialog.vue'
+import LedgerNameDialog from './LedgerNameDialog.vue'
 
 const ledgers = ref<Ledger[]>([])
 const loading = ref(true)
 const loadError = ref('')
-const showCreateDialog = ref(false)
+const showNameDialog = ref(false)
+const ledgerToRename = ref<Ledger>()
+const showDeleteDialog = ref(false)
+const ledgerToDelete = ref<Ledger>()
+const deleting = ref(false)
+const deleteError = ref('')
 
 async function loadLedgers() {
   loading.value = true
@@ -29,10 +34,47 @@ function displayCreatedAt(createdAt: string) {
   return createdAt.slice(0, 16).replace('T', ' ')
 }
 
-function onLedgerCreated(ledger: Ledger) {
-  ledgers.value = [ledger, ...ledgers.value]
-  ElMessage.success({ message: '账本创建成功', placement: 'top', duration: 3000 })
+function openNameDialog(ledger?: Ledger) {
+  ledgerToRename.value = ledger
+  showNameDialog.value = true
+}
+
+function handleLedgerCommand(command: string | number | object, ledger: Ledger) {
+  if (command === 'rename') {
+    openNameDialog(ledger)
+  } else if (command === 'trash') {
+    ledgerToDelete.value = ledger
+    deleteError.value = ''
+    showDeleteDialog.value = true
+  }
+}
+
+function onLedgerSaved(ledger: Ledger, renamed: boolean) {
+  // 先应用成功响应，列表重新拉取失败时也能展示已保存的账本。
+  ledgers.value = renamed
+    ? ledgers.value.map((item) => item.id === ledger.id ? ledger : item)
+    : [ledger, ...ledgers.value]
+  ElMessage.success({ message: renamed ? '账本修改成功' : '账本创建成功', placement: 'top', duration: 3000 })
   void loadLedgers()
+}
+
+async function confirmDelete() {
+  const ledger = ledgerToDelete.value
+  if (!ledger || deleting.value) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await trashLedger(ledger.id)
+    // 服务端确认软删除后才移除卡片，避免请求失败时账本提前从列表消失。
+    ledgers.value = ledgers.value.filter((item) => item.id !== ledger.id)
+    showDeleteDialog.value = false
+    ElMessage.success({ message: '账本已移至回收站', placement: 'top', duration: 3000 })
+    void loadLedgers()
+  } catch (error) {
+    deleteError.value = getApiError(error)?.data?.message || '删除账本失败，请检查连接后重试。'
+  } finally {
+    deleting.value = false
+  }
 }
 
 onMounted(loadLedgers)
@@ -51,7 +93,7 @@ onMounted(loadLedgers)
         class="ledger-card new-ledger"
         type="button"
         :disabled="loading"
-        @click="showCreateDialog = true"
+        @click="openNameDialog()"
       >
         <span><span aria-hidden="true">＋</span> 新建账本</span>
       </button>
@@ -60,19 +102,35 @@ onMounted(loadLedgers)
           <h2>{{ ledger.name }}</h2>
           <p>创建于 <time :datetime="ledger.createdAt">{{ displayCreatedAt(ledger.createdAt) }}</time></p>
         </RouterLink>
-        <ElDropdown trigger="click" class="ledger-actions">
+        <ElDropdown trigger="click" class="ledger-actions" @command="handleLedgerCommand($event, ledger)">
           <button type="button" class="actions-trigger" :aria-label="`${ledger.name}的更多操作`">⋯</button>
           <template #dropdown>
             <ElDropdownMenu>
-              <ElDropdownItem disabled>编辑</ElDropdownItem>
-              <ElDropdownItem disabled>删除</ElDropdownItem>
+              <ElDropdownItem command="rename" :disabled="loading">编辑</ElDropdownItem>
+              <ElDropdownItem command="trash" :disabled="loading">删除</ElDropdownItem>
             </ElDropdownMenu>
           </template>
         </ElDropdown>
       </article>
     </div>
     <p v-if="!loading && !loadError && ledgers.length === 0" role="status" class="list-status">暂无账本</p>
-    <CreateLedgerDialog v-model="showCreateDialog" @created="onLedgerCreated" />
+    <LedgerNameDialog v-model="showNameDialog" :ledger="ledgerToRename" @saved="onLedgerSaved" />
+    <ElDialog
+      v-model="showDeleteDialog"
+      title="删除账本"
+      width="min(420px, calc(100vw - 32px))"
+      align-center
+      :close-on-click-modal="!deleting"
+      :close-on-press-escape="!deleting"
+      :show-close="!deleting"
+    >
+      <p>确定要删除该账本吗？</p>
+      <ElAlert v-if="deleteError" :title="deleteError" type="error" :closable="false" show-icon />
+      <template #footer>
+        <ElButton :disabled="deleting" @click="showDeleteDialog = false">取消</ElButton>
+        <ElButton type="danger" :loading="deleting" @click="confirmDelete">确认删除</ElButton>
+      </template>
+    </ElDialog>
   </section>
 </template>
 

@@ -41,16 +41,55 @@ public class LedgerService {
     @Transactional
     public LedgerRow createLedger(AccountPrincipal account, String name) {
         accounts.requireActiveSessionForWrite(account);
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+        LocalDateTime now = utcNow();
         var ledger = new Ledger(account.accountId(), name, now);
         try {
             ledgers.insert(ledger);
         } catch (DuplicateKeyException exception) {
-            // 唯一索引同时覆盖正常账本和回收站，支持并发提交时判重。
-            throw new ApiException(HttpStatus.CONFLICT, "LEDGER_NAME_TAKEN", "账本名称已存在", List.of());
+            throw ledgerNameTaken();
         }
         initializeCategories(ledger.getId(), now);
         return new LedgerRow(ledger.getId(), name, now);
+    }
+
+    @Transactional
+    public LedgerRow renameLedger(AccountPrincipal account, long ledgerId, String name) {
+        LedgerRow ledger = requireActiveLedgerForWrite(account, ledgerId);
+        if (ledger.name().equals(name)) {
+            return ledger;
+        }
+        try {
+            ledgers.updateName(ledgerId, name, utcNow());
+        } catch (DuplicateKeyException exception) {
+            throw ledgerNameTaken();
+        }
+        return new LedgerRow(ledger.id(), name, ledger.createdAt());
+    }
+
+    @Transactional
+    public void trashLedger(AccountPrincipal account, long ledgerId) {
+        requireActiveLedgerForWrite(account, ledgerId);
+        // 删除时间是回收站保留期的起点，分类和流水保留各自的原有状态。
+        ledgers.markDeleted(ledgerId, utcNow());
+    }
+
+    private LedgerRow requireActiveLedgerForWrite(AccountPrincipal account, long ledgerId) {
+        // 先核验会话并锁定账号，再锁当前账号的正常账本，让改名与删除串行执行。
+        accounts.requireActiveSessionForWrite(account);
+        LedgerRow ledger = ledgers.lockActiveLedger(account.accountId(), ledgerId);
+        if (ledger == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "资源不存在", List.of());
+        }
+        return ledger;
+    }
+
+    private static ApiException ledgerNameTaken() {
+        // 唯一索引同时覆盖正常账本与回收站，也负责并发请求的名称判重。
+        return new ApiException(HttpStatus.CONFLICT, "LEDGER_NAME_TAKEN", "账本名称已存在", List.of());
+    }
+
+    private static LocalDateTime utcNow() {
+        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
     }
 
     private void initializeCategories(long ledgerId, LocalDateTime now) {

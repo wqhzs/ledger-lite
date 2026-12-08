@@ -586,8 +586,8 @@ paths:
       tags: ["账本管理"]
       summary: "账本改名"
       operationId: renameLedger
-      description: "`200`，`Ledger`。账号范围内大小写不敏感判重，名称直到物理删除才释放，冲突返回 `LEDGER_NAME_TAKEN`。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`Ledger`。账号范围内大小写不敏感判重，名称直到物理删除才释放，冲突返回 `LEDGER_NAME_TAKEN`。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -653,8 +653,8 @@ paths:
       tags: ["账本管理"]
       summary: "移入回收站"
       operationId: trashLedger
-      description: "`200`，`data: null`。允许删除最后一个账本，仅标记账本删除时间，子记录状态保持。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`data: null`。允许删除最后一个账本，仅标记账本删除时间，子记录状态保持。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
