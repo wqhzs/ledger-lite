@@ -7,6 +7,7 @@ import com.ledgerlite.modules.ledger.LedgerMapper.LedgerRow;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -73,14 +74,33 @@ public class LedgerService {
         ledgers.markDeleted(ledgerId, utcNow());
     }
 
+    public void requireActiveLedger(AccountPrincipal account, long ledgerId) {
+        activeLedger(account, ledgerId);
+    }
+
+    LedgerRow activeLedger(AccountPrincipal account, long ledgerId) {
+        LedgerRow ledger = ledgers.findActiveLedger(account.accountId(), ledgerId);
+        if (ledger == null) throw ledgerUnavailable();
+        return ledger;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockActiveLedgerForWrite(AccountPrincipal account, long ledgerId) {
+        requireActiveLedgerForWrite(account, ledgerId);
+    }
+
     private LedgerRow requireActiveLedgerForWrite(AccountPrincipal account, long ledgerId) {
         // 先核验会话并锁定账号，再锁当前账号的正常账本，让改名与删除串行执行。
         accounts.requireActiveSessionForWrite(account);
         LedgerRow ledger = ledgers.lockActiveLedger(account.accountId(), ledgerId);
         if (ledger == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "资源不存在", List.of());
+            throw ledgerUnavailable();
         }
         return ledger;
+    }
+
+    private static ApiException ledgerUnavailable() {
+        return new ApiException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "资源不存在", List.of());
     }
 
     private static ApiException ledgerNameTaken() {

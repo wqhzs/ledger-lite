@@ -15,6 +15,10 @@ export function createLedger(name: string): Promise<Ledger> {
   return requestApi<Ledger, { name: string }>({ method: 'post', url: '/ledgers', data: { name } })
 }
 
+export function getLedger(ledgerId: string, signal: AbortSignal): Promise<Ledger> {
+  return requestApi({ url: `/ledgers/${ledgerId}`, signal })
+}
+
 export function renameLedger(ledgerId: string, name: string): Promise<Ledger> {
   return requestApi<Ledger, { name: string }>({ method: 'patch', url: `/ledgers/${ledgerId}`, data: { name } })
 }

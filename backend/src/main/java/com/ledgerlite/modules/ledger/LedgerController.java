@@ -2,6 +2,7 @@ package com.ledgerlite.modules.ledger;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ledgerlite.common.api.ApiException;
+import com.ledgerlite.common.api.ApiIds;
 import com.ledgerlite.common.api.ApiResponse;
 import com.ledgerlite.common.api.ApiResponse.FieldError;
 import com.ledgerlite.modules.account.AccountPrincipal;
@@ -29,7 +30,6 @@ public class LedgerController {
     private static final DateTimeFormatter RECORDED_AT_FORMAT =
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSXXX");
     private static final Pattern LEDGER_NAME = Pattern.compile("[\\p{IsHan}A-Za-z0-9]{1,12}");
-    private static final Pattern LEDGER_ID = Pattern.compile("[1-9][0-9]{0,18}");
 
     private final LedgerMapper ledgers;
     private final LedgerService ledgerService;
@@ -54,6 +54,12 @@ public class LedgerController {
         return ApiResponse.success(toView(ledgerService.createLedger(account, readName(body))));
     }
 
+    @GetMapping("/api/ledgers/{ledgerId}")
+    public ApiResponse<LedgerView> getLedger(@AuthenticationPrincipal AccountPrincipal account,
+                                             @PathVariable String ledgerId) {
+        return ApiResponse.success(toView(ledgerService.activeLedger(account, parseLedgerId(ledgerId))));
+    }
+
     @PatchMapping(path = "/api/ledgers/{ledgerId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<LedgerView> renameLedger(@AuthenticationPrincipal AccountPrincipal account,
                                                  @PathVariable String ledgerId, @RequestBody JsonNode body) {
@@ -68,14 +74,7 @@ public class LedgerController {
     }
 
     private static long parseLedgerId(String ledgerId) {
-        if (LEDGER_ID.matcher(ledgerId).matches()) {
-            try {
-                return Long.parseLong(ledgerId);
-            } catch (NumberFormatException exception) {
-                // 19 位十进制字符串仍可能超出数据库 BIGINT 的范围。
-            }
-        }
-        throw ApiException.validationFailed(List.of(new FieldError("ledgerId", "INVALID_FORMAT", "账本 ID 格式错误")));
+        return ApiIds.parse(ledgerId, "ledgerId", "账本 ID 格式错误");
     }
 
     private static String readName(JsonNode body) {

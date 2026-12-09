@@ -20,6 +20,12 @@ interface LedgerMapper extends BaseMapper<Ledger> {
     List<LedgerRow> findActiveByAccount(@Param("accountId") long accountId);
 
     @Select("""
+            SELECT id, name, created_at AS createdAt FROM ledger
+            WHERE id = #{ledgerId} AND account_id = #{accountId} AND deleted_at IS NULL
+            """)
+    LedgerRow findActiveLedger(@Param("accountId") long accountId, @Param("ledgerId") long ledgerId);
+
+    @Select("""
             SELECT id, name, created_at AS createdAt
             FROM ledger
             WHERE id = #{ledgerId} AND account_id = #{accountId} AND deleted_at IS NULL

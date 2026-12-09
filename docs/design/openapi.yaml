@@ -537,8 +537,8 @@ paths:
       tags: ["账本管理"]
       summary: "读取正常账本"
       operationId: getLedger
-      description: "`200`，`Ledger`，供进入账本和刷新页面使用。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`Ledger`，供进入账本和刷新页面使用。"
+      x-implementation-status: implemented
       parameters:
         - $ref: "#/components/parameters/LedgerId"
       responses:
@@ -844,8 +844,8 @@ paths:
       tags: ["分类管理"]
       summary: "查询分类树"
       operationId: listCategories
-      description: "`200`，`{items: CategoryTreeNode[]}`，包含该类型正常一级节点及其二级节点。各层同组按创建时间及 ID 倒序，可用于分类管理和流水选择器。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{items: CategoryTreeNode[]}`，包含该类型正常一级节点及其二级节点。各层同组按创建时间及 ID 倒序，可用于分类管理和流水选择器。"
+      x-implementation-status: implemented
       parameters:
         - $ref: "#/components/parameters/LedgerId"
         - $ref: "#/components/parameters/EntryType"
@@ -1097,8 +1097,8 @@ paths:
       tags: ["收支流水"]
       summary: "查询流水"
       operationId: listEntries
-      description: "`200`，`{items: Entry[], page, pageSize, total, totalPages, summary: Summary}`。分页和合计以同一读视图计算，合计覆盖所有匹配记录。按发生时点、ID 依次倒序，由前端按北京时间日期分组。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{items: Entry[], page, pageSize, total, totalPages, summary: Summary}`。分页和合计以同一读视图计算，合计覆盖所有匹配记录。按发生时点、ID 依次倒序，由前端按北京时间日期分组。"
+      x-implementation-status: implemented
       parameters:
         - $ref: "#/components/parameters/LedgerId"
         - $ref: "#/components/parameters/FilterKeyword"
@@ -1165,8 +1165,8 @@ paths:
       tags: ["收支流水"]
       summary: "新增流水"
       operationId: createEntry
-      description: "`201`，`Entry`。事务内复核有效分类和归属。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`201`，`Entry`。事务内复核有效分类和归属。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -1239,8 +1239,8 @@ paths:
       tags: ["收支流水"]
       summary: "编辑流水"
       operationId: updateEntry
-      description: "`200`，`Entry`。校验变更后的分类、金额、时间和备注。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`Entry`。校验变更后的分类、金额、时间和备注。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -1310,8 +1310,8 @@ paths:
       tags: ["收支流水"]
       summary: "单条删除"
       operationId: deleteEntry
-      description: "`200`，`data: null`。软删除当前账本内目标正常流水。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`data: null`。软删除当前账本内目标正常流水。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -1362,8 +1362,8 @@ paths:
       tags: ["收支流水"]
       summary: "查询全选范围"
       operationId: selectEntries
-      description: "`200`，`{entryIds}`，以服务端执行查询时的同一读视图返回全部匹配的正常流水 ID 字符串，用于初始化勾选。顺序与列表一致，空结果返回 `{entryIds: []}`。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{entryIds}`，以服务端执行查询时的同一读视图返回全部匹配的正常流水 ID 字符串，用于初始化勾选。顺序与列表一致，空结果返回 `{entryIds: []}`。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -1428,8 +1428,8 @@ paths:
       tags: ["收支流水"]
       summary: "确认批量删除"
       operationId: deleteEntries
-      description: "`200`，`{deletedCount}`，删除条数为非负整数。事务约束见 §6.3。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{deletedCount}`，删除条数为非负整数。事务约束见 §6.3。 请求体上限 512 KiB。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:

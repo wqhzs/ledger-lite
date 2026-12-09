@@ -2,10 +2,11 @@
 import { ElAlert, ElButton, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/dropdown/style/css'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logoutAccount } from '../api/accounts'
 import { getApiError } from '../api/client'
+import { getLedger } from '../api/ledgers'
 import AppBrand from '../components/AppBrand.vue'
 import { sessionChannel, useSessionStore } from '../stores/session'
 
@@ -17,9 +18,23 @@ const showLogoutDialog = ref(false)
 const loggingOut = ref(false)
 const logoutError = ref('')
 const ledgerId = computed(() => typeof route.params.ledgerId === 'string' ? route.params.ledgerId : undefined)
-const pageTitle = computed(() => ledgerId.value
-  ? `账本 ${ledgerId.value} / ${route.meta.title}`
+const ledgerName = ref('')
+const pageTitle = computed(() => ledgerName.value
+  ? `${ledgerName.value} / ${route.meta.title}`
   : route.meta.title)
+
+watch(ledgerId, async (id, _previous, onCleanup) => {
+  ledgerName.value = ''
+  if (!id) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  try {
+    const ledger = await getLedger(id, request.signal)
+    if (!request.signal.aborted) ledgerName.value = ledger.name
+  } catch {
+    // 当前模块负责展示账本加载失败，导航标题仍保留页面名称。
+  }
+}, { immediate: true })
 
 const ledgerModules = [
   { name: 'transactions', icon: '≡', label: '流水' },
@@ -115,7 +130,10 @@ async function confirmLogout() {
         </ElDropdown>
       </header>
       <main class="content" aria-labelledby="page-title">
-        <RouterView />
+        <RouterView v-slot="{ Component, route: activeRoute }">
+          <!-- 切换账本时重建流水页，避免上一个账本的筛选、勾选和迟到响应混入当前页。 -->
+          <component :is="Component" :key="activeRoute.name === 'transactions' ? ledgerId : undefined" />
+        </RouterView>
       </main>
     </div>
     <ElDialog
