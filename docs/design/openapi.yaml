@@ -903,8 +903,8 @@ paths:
       tags: ["分类管理"]
       summary: "创建分类"
       operationId: createCategory
-      description: "`201`，`Category`。父 ID 为空创建一级分类，有值时须指向本账本下同类型的正常一级分类。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`201`，`Category`。父 ID 为空创建一级分类，有值时须指向本账本下同类型的正常一级分类。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -972,10 +972,10 @@ paths:
   /api/ledgers/{ledgerId}/categories/{categoryId}:
     patch:
       tags: ["分类管理"]
-      summary: "分类改名"
+      summary: "编辑分类"
       operationId: renameCategory
-      description: "`200`，`Category`。改名后列表、统计和导出读取现名。层级、归属、类型与排序位置保持原值。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`Category`。一级分类可改名，二级分类还可更换同账本、同类型的正常一级分类。已有流水继续引用原二级分类，一级合计及流水筛选使用新归属。省略的字段保留原值。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -986,9 +986,10 @@ paths:
         content:
           "application/json":
             schema:
-              $ref: "#/components/schemas/CategoryNameRequest"
+              $ref: "#/components/schemas/CategoryUpdateRequest"
             example:
-              name: "日常餐饮"
+              name: "午餐"
+              parentCategoryId: "5"
       responses:
         "200":
           description: "操作成功"
@@ -1043,8 +1044,8 @@ paths:
       tags: ["分类管理"]
       summary: "删除分类"
       operationId: deleteCategory
-      description: "`200`，`data: null`。二级分类有正常流水引用时返回 `CATEGORY_IN_USE`。删除一级分类时复核全部有效子分类，无任何阻塞引用时同事务一并软删除。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`data: null`。二级分类有正常流水引用时返回 `CATEGORY_IN_USE`。删除一级分类时复核全部有效子分类，无任何阻塞引用时同事务一并软删除。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -2624,9 +2625,9 @@ components:
           default: null
           description: "省略或为 null 时创建一级分类。非空时必须是同账本同收支类型的正常一级分类。"
       additionalProperties: false
-    CategoryNameRequest:
+    CategoryUpdateRequest:
       type: object
-      required: [name]
+      minProperties: 1
       properties:
         name:
           type: string
@@ -2634,6 +2635,9 @@ components:
           example: "餐饮"
           minLength: 1
           maxLength: 12
+        parentCategoryId:
+          $ref: "#/components/schemas/Id"
+          description: "仅二级分类可提交，须指向当前账本内同收支类型的正常一级分类。省略时保留当前归属。"
       additionalProperties: false
     Entry:
       type: object

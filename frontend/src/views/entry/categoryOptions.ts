@@ -1,4 +1,4 @@
-import type { CategoryNode } from '../../api/entries'
+import type { CategoryNode } from '../../api/categories'
 
 export function categoryOptions(categories: CategoryNode[], allowParents: boolean) {
   return categories.filter((category) => allowParents || category.children.length > 0).map((category) => ({

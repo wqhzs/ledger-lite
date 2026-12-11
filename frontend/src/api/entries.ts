@@ -36,22 +36,8 @@ export interface EntryPage {
   summary: { balance: string; income: string; expense: string }
 }
 
-export interface CategoryNode {
-  id: string
-  entryType: EntryType
-  name: string
-  children: Array<{ id: string; name: string }>
-}
-
 export function getEntries(ledgerId: string, filters: EntryFilters, page: number): Promise<EntryPage> {
   return requestApi({ url: `/ledgers/${ledgerId}/entries`, params: { ...filters, page } })
-}
-
-export async function getCategoryTree(ledgerId: string, entryType: EntryType): Promise<CategoryNode[]> {
-  const { items } = await requestApi<{ items: CategoryNode[] }>({
-    url: `/ledgers/${ledgerId}/categories`, params: { entryType },
-  })
-  return items
 }
 
 export function createEntry(ledgerId: string, form: EntryForm & { entryType: EntryType }): Promise<Entry> {

@@ -516,12 +516,17 @@ function editCategory(target, child) {
   const parents = cats().filter(c=>!c.parent && c.type===catType);
   show(target?'编辑分类':child?'新建二级分类':'新建一级分类',
     field('分类名称',input('name',target?.name,'required maxlength="12"'))+
-    (child ? field('所属一级分类',target ? input('parentName',cat(target.parent)?.name,'readonly') : select('parent',parents.map(c=>[c.id,c.name]))) : ''),
+    (child ? field('所属一级分类',select('parent',parents.map(c=>[c.id,c.name]),target?.parent)) : ''),
     ({name,parent})=>{
       if (!nameValid(name)) return '使用 1–12 个中文、英文字母或数字。';
-      if (cats().some(c=>c!==target && c.name===name)) return '当前账本已存在同名分类。';
-      if (target) target.name = name;
-      else book().cats.push({id:id(),name,type:catType,parent:child?parent:undefined});
+      if (child && !parents.some(c=>c.id===parent)) return '请选择当前收支类型下可用的一级分类。';
+      if (cats().some(c=>c!==target && c.name.toLowerCase()===name.toLowerCase())) return '当前账本已存在同名分类。';
+      if (target) {
+        target.name = name;
+        if (child) target.parent = parent;
+      } else {
+        book().cats.push({id:id(),name,type:catType,parent:child?parent:undefined});
+      }
       commit('分类已保存');
     },{dirty:true});
 }

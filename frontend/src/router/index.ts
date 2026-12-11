@@ -36,7 +36,10 @@ export const router = createRouter({
               path: 'transactions', name: 'transactions', component: () => import('../views/entry/EntryListView.vue'),
               props: true, meta: { title: '收支流水' },
             },
-            { path: 'categories', name: 'categories', component: EmptyPage, meta: { title: '分类管理' } },
+            {
+              path: 'categories', name: 'categories', component: () => import('../views/category/CategoryListView.vue'),
+              props: true, meta: { title: '分类管理' },
+            },
             { path: 'statistics', name: 'statistics', component: EmptyPage, meta: { title: '统计分析' } },
           ],
         },
