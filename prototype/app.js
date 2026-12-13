@@ -159,7 +159,7 @@ function renderBooks() {
   const books = user().books.filter(b => Boolean(b.deleted) === trash).sort((a,b) => b.created.localeCompare(a.created));
   return (trash ? '<p class="muted">删除的账本保留 30 天，可恢复或彻底删除。</p>' : '')
     + `<div class="grid book-grid">${trash ? '' : btn('＋ 新建账本','book-edit','book new')}${books.map(b => trash
-      ? `<article class="book"><h2>${esc(b.name)}</h2><p class="muted">删除于 ${dateText(stamp(b.deleted))}<br>剩余 ${Math.ceil((b.deleted+30*day-Date.now())/day)} 天</p><div class="row">${btn('恢复','restore','',b.id)}${btn('彻底删除','purge','danger',b.id)}</div></article>`
+      ? `<article class="book">${menu('⋯',btn('恢复','restore','',b.id)+btn('彻底删除','purge','danger',b.id))}<h2>${esc(b.name)}</h2><p class="muted">删除于 ${dateText(stamp(b.deleted))}<br>剩余 ${Math.ceil((b.deleted+30*day-Date.now())/day)} 天</p></article>`
       : `<article class="book">${menu('⋯',btn('编辑','book-edit','',b.id)+btn('删除','book-delete','danger',b.id))}${btn('<strong>'+esc(b.name)+'</strong><br><small>创建于 '+dateText(b.created)+'</small>','open-book','open',b.id)}</article>`).join('') || (trash ? empty('回收站为空') : '')}</div>`;
 }
 function filtered() {

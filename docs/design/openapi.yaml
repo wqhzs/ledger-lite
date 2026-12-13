@@ -704,8 +704,8 @@ paths:
       tags: ["账本管理"]
       summary: "列出回收站账本"
       operationId: listTrashedLedgers
-      description: "`200`，`{items: TrashedLedger[]}`，按删除时间及 ID 倒序，仅含仍在 30 天保留期内的账本。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{items: TrashedLedger[]}`，按删除时间及 ID 倒序，仅含仍在 30 天保留期内的账本。"
+      x-implementation-status: implemented
       responses:
         "200":
           description: "操作成功"
@@ -739,8 +739,8 @@ paths:
       tags: ["账本管理"]
       summary: "恢复账本"
       operationId: restoreLedger
-      description: "`200`，`Ledger`。清空账本删除时间，先前单独软删除的分类和流水保持原状态。再次删除从新删除时点起计时。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`Ledger`。清空账本删除时间，先前单独软删除的分类和流水保持原状态。再次删除从新删除时点起计时。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:
@@ -793,8 +793,8 @@ paths:
       tags: ["账本管理"]
       summary: "手动彻底删除"
       operationId: deleteTrashedLedger
-      description: "`200`，`data: null`。保留期内同事务物理删除全部流水、分类及账本，覆盖已软删除记录。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`data: null`。保留期内同事务物理删除全部流水、分类及账本，覆盖已软删除记录。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       parameters:

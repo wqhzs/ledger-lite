@@ -1,0 +1,47 @@
+.ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ledger-card {
+  min-height: 145px;
+  box-sizing: border-box;
+  border: 1px solid #dce5ef;
+  border-radius: 14px;
+  background: white;
+}
+
+.ledger-actions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.actions-trigger {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #12283e;
+  font: inherit;
+  cursor: pointer;
+}
+
+.actions-trigger:hover,
+.actions-trigger:focus-visible {
+  background: #edf3f8;
+}
+
+@media (max-width: 1080px) {
+  .ledger-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .ledger-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

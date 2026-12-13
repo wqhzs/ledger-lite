@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -73,6 +74,28 @@ public class LedgerController {
         return ApiResponse.success(null);
     }
 
+    @GetMapping("/api/trashed-ledgers")
+    public ApiResponse<TrashedLedgerList> listTrashedLedgers(@AuthenticationPrincipal AccountPrincipal account) {
+        var items = ledgerService.listTrashedLedgers(account).stream()
+                .map(ledger -> new TrashedLedgerView(Long.toString(ledger.id()), ledger.name(),
+                        formatRecordedAt(ledger.deletedAt()), ledger.remainingDays()))
+                .toList();
+        return ApiResponse.success(new TrashedLedgerList(items));
+    }
+
+    @PostMapping("/api/trashed-ledgers/{ledgerId}/restorations")
+    public ApiResponse<LedgerView> restoreLedger(@AuthenticationPrincipal AccountPrincipal account,
+                                                 @PathVariable String ledgerId) {
+        return ApiResponse.success(toView(ledgerService.restoreLedger(account, parseLedgerId(ledgerId))));
+    }
+
+    @DeleteMapping("/api/trashed-ledgers/{ledgerId}")
+    public ApiResponse<Void> deleteTrashedLedger(@AuthenticationPrincipal AccountPrincipal account,
+                                                @PathVariable String ledgerId) {
+        ledgerService.deleteTrashedLedger(account, parseLedgerId(ledgerId));
+        return ApiResponse.success(null);
+    }
+
     private static long parseLedgerId(String ledgerId) {
         return ApiIds.parse(ledgerId, "ledgerId", "账本 ID 格式错误");
     }
@@ -94,14 +117,22 @@ public class LedgerController {
     }
 
     private static LedgerView toView(LedgerRow row) {
-        return new LedgerView(Long.toString(row.id()), row.name(),
-                row.createdAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(BEIJING_OFFSET)
-                        .format(RECORDED_AT_FORMAT));
+        return new LedgerView(Long.toString(row.id()), row.name(), formatRecordedAt(row.createdAt()));
+    }
+
+    private static String formatRecordedAt(LocalDateTime utcTime) {
+        return utcTime.atOffset(ZoneOffset.UTC).withOffsetSameInstant(BEIJING_OFFSET).format(RECORDED_AT_FORMAT);
     }
 
     public record LedgerList(List<LedgerView> items) {
     }
 
     public record LedgerView(String id, String name, String createdAt) {
+    }
+
+    public record TrashedLedgerList(List<TrashedLedgerView> items) {
+    }
+
+    public record TrashedLedgerView(String id, String name, String deletedAt, long remainingDays) {
     }
 }

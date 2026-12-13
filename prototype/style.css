@@ -7,6 +7,7 @@ header .top-title{font:inherit;margin:0}
 .book button.open:focus-visible::after{outline:3px solid #43a696;outline-offset:2px}
 .book .menu{z-index:1}
 .book .menu[open]{z-index:3}
+.book h2{margin-right:32px;overflow-wrap:anywhere}
 @media(max-width:1080px){.book-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.book-grid{grid-template-columns:minmax(0,1fr)}}
 .page-actions .actions{margin-left:auto}

@@ -6,6 +6,13 @@ export interface Ledger {
   createdAt: string
 }
 
+export interface TrashedLedger {
+  id: string
+  name: string
+  deletedAt: string
+  remainingDays: number
+}
+
 export async function listLedgers(): Promise<Ledger[]> {
   const { items } = await requestApi<{ items: Ledger[] }>({ url: '/ledgers' })
   return items
@@ -25,4 +32,17 @@ export function renameLedger(ledgerId: string, name: string): Promise<Ledger> {
 
 export function trashLedger(ledgerId: string): Promise<null> {
   return requestApi<null>({ method: 'delete', url: `/ledgers/${ledgerId}` })
+}
+
+export async function listTrashedLedgers(): Promise<TrashedLedger[]> {
+  const { items } = await requestApi<{ items: TrashedLedger[] }>({ url: '/trashed-ledgers' })
+  return items
+}
+
+export function restoreLedger(ledgerId: string): Promise<Ledger> {
+  return requestApi({ method: 'post', url: `/trashed-ledgers/${ledgerId}/restorations` })
+}
+
+export function deleteTrashedLedger(ledgerId: string): Promise<null> {
+  return requestApi({ method: 'delete', url: `/trashed-ledgers/${ledgerId}` })
 }

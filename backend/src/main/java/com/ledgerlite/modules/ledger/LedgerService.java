@@ -4,12 +4,14 @@ import com.ledgerlite.common.api.ApiException;
 import com.ledgerlite.modules.account.AccountPrincipal;
 import com.ledgerlite.modules.account.AccountService;
 import com.ledgerlite.modules.ledger.LedgerMapper.LedgerRow;
+import com.ledgerlite.modules.ledger.LedgerMapper.TrashedLedgerRow;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -18,6 +20,7 @@ import java.util.List;
 
 @Service
 public class LedgerService {
+    private static final int TRASH_RETENTION_DAYS = 30;
     private static final int EXPENSE = 0;
     private static final int INCOME = 1;
     private static final List<CategoryGroup> DEFAULT_CATEGORIES = List.of(
@@ -74,6 +77,59 @@ public class LedgerService {
         ledgers.markDeleted(ledgerId, utcNow());
     }
 
+    List<TrashedLedger> listTrashedLedgers(AccountPrincipal account) {
+        LocalDateTime now = utcNow();
+        return ledgers.findTrashedByAccount(account.accountId(), trashCutoff(now)).stream()
+                .map(row -> {
+                    Duration remaining = Duration.between(now, row.deletedAt().plusDays(TRASH_RETENTION_DAYS));
+                    long days = remaining.toDays();
+                    long remainingDays = remaining.minusDays(days).isZero() ? days : days + 1;
+                    return new TrashedLedger(row.id(), row.name(), row.deletedAt(), remainingDays);
+                })
+                .toList();
+    }
+
+    @Transactional
+    public LedgerRow restoreLedger(AccountPrincipal account, long ledgerId) {
+        accounts.requireActiveSessionForWrite(account);
+        TrashedLedgerRow ledger = ledgers.lockTrashedLedger(account.accountId(), ledgerId);
+        LocalDateTime now = utcNow();
+        requireRetained(ledger, now);
+        ledgers.restore(ledgerId, now);
+        return new LedgerRow(ledger.id(), ledger.name(), ledger.createdAt());
+    }
+
+    @Transactional
+    public void deleteTrashedLedger(AccountPrincipal account, long ledgerId) {
+        accounts.requireActiveSessionForWrite(account);
+        TrashedLedgerRow ledger = ledgers.lockTrashedLedger(account.accountId(), ledgerId);
+        requireRetained(ledger, utcNow());
+        purgeLedger(ledgerId);
+    }
+
+    @Transactional
+    public void deleteExpiredLedger(long accountId, long ledgerId) {
+        if (!accounts.lockForLedgerCleanup(accountId)) return;
+        TrashedLedgerRow ledger = ledgers.lockTrashedLedger(accountId, ledgerId);
+        // 扫描后账本可能已恢复或再次移入回收站，持锁后重新核验。
+        if (ledger != null && !ledger.deletedAt().isAfter(trashCutoff(utcNow()))) {
+            purgeLedger(ledgerId);
+        }
+    }
+
+    private static void requireRetained(TrashedLedgerRow ledger, LocalDateTime now) {
+        if (ledger == null || !ledger.deletedAt().isAfter(trashCutoff(now))) {
+            throw ledgerUnavailable();
+        }
+    }
+
+    private void purgeLedger(long ledgerId) {
+        // 物理删除覆盖已单独软删除的记录，三个步骤共用调用方事务。
+        ledgers.deleteAllEntries(ledgerId);
+        ledgers.deleteAllCategories(ledgerId);
+        ledgers.deleteLedger(ledgerId);
+    }
+
     public void requireActiveLedger(AccountPrincipal account, long ledgerId) {
         activeLedger(account, ledgerId);
     }
@@ -108,7 +164,11 @@ public class LedgerService {
         return new ApiException(HttpStatus.CONFLICT, "LEDGER_NAME_TAKEN", "账本名称已存在", List.of());
     }
 
-    private static LocalDateTime utcNow() {
+    static LocalDateTime trashCutoff(LocalDateTime now) {
+        return now.minusDays(TRASH_RETENTION_DAYS);
+    }
+
+    static LocalDateTime utcNow() {
         return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
     }
 
@@ -131,5 +191,8 @@ public class LedgerService {
     }
 
     private record CategoryGroup(int entryType, String name, List<String> children) {
+    }
+
+    record TrashedLedger(long id, String name, LocalDateTime deletedAt, long remainingDays) {
     }
 }

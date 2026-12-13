@@ -110,6 +110,12 @@ public class AccountService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockForLedgerCleanup(long accountId) {
+        // 清理任务无需会话，仍先锁账号再锁账本。
+        return accounts.lockForLedgerCleanup(accountId) != null;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public void requireActiveSessionForWrite(AccountPrincipal account) {
         // 持有账号共享锁直到业务提交，与会话撤销和账号状态更新互斥。
         if (accounts.lockActiveForWrite(account.accountId()) == null
