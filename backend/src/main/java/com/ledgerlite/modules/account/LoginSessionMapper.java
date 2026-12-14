@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Mapper
 interface LoginSessionMapper {
@@ -57,6 +58,39 @@ interface LoginSessionMapper {
 
     @Delete("DELETE FROM login_session WHERE account_id = #{accountId}")
     void deleteAccountSessions(@Param("accountId") long accountId);
+
+    @Select("""
+            SELECT id FROM login_session
+            WHERE expires_at <= #{cutoff}
+            ORDER BY expires_at, id
+            LIMIT #{limit}
+            """)
+    List<Long> findExpiredIds(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
+
+    @Select("""
+            SELECT id FROM login_session
+            WHERE revoked_at <= #{cutoff}
+            ORDER BY revoked_at, id
+            LIMIT #{limit}
+            """)
+    List<Long> findRevokedIds(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
+
+    // 删除时复核本轮截止时间。已被其他清理操作删除的 ID 不影响当前批次。
+    @Delete("""
+            <script>
+            DELETE FROM login_session WHERE expires_at &lt;= #{cutoff} AND id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    void deleteExpired(@Param("cutoff") LocalDateTime cutoff, @Param("ids") List<Long> ids);
+
+    @Delete("""
+            <script>
+            DELETE FROM login_session WHERE revoked_at &lt;= #{cutoff} AND id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    void deleteRevoked(@Param("cutoff") LocalDateTime cutoff, @Param("ids") List<Long> ids);
 
     record ActiveAccount(long accountId, String accountName) {
     }
