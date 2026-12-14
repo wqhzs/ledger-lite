@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ElAlert, ElButton, ElCascader, ElDialog, ElForm, ElFormItem, ElInput, ElMessageBox, ElOption, ElSelect } from 'element-plus'
+import { ElAlert, ElButton, ElCascader, ElConfigProvider, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInput, ElMessageBox, ElOption, ElSelect } from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/es/components/cascader/style/css'
+import 'element-plus/es/components/date-picker/style/css'
 import 'element-plus/es/components/form/style/css'
 import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/input/style/css'
@@ -27,6 +29,13 @@ let confirmingDiscard = false
 
 function nowInBeijing() {
   return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 19)
+}
+
+function disabledEntryDate(date: Date) {
+  const year = String(date.getFullYear()).padStart(4, '0')
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return date.getFullYear() < 1 || `${year}-${month}-${day}` > nowInBeijing().slice(0, 10)
 }
 
 watch(open, (visible) => {
@@ -130,14 +139,18 @@ async function submit() {
           <ElInput id="entry-amount" v-model="form.amount" inputmode="decimal" placeholder="0.00"
             v-bind="{ onBeforeinput: restrictAmountInput }" @input="fieldErrors.amount = ''" />
         </ElFormItem>
-        <ElFormItem label="分类" :error="fieldErrors.categoryId">
-          <ElCascader class="category-selector" :model-value="form.categoryId" :options="options" :props="{ emitPath: false }"
+        <ElFormItem class="category-field" label="分类" :error="fieldErrors.categoryId">
+          <ElCascader :model-value="form.categoryId" :options="options" :props="{ emitPath: false }"
             @update:model-value="form.categoryId = typeof $event === 'string' ? $event : ''; fieldErrors.categoryId = ''"
             placeholder="请选择" />
         </ElFormItem>
-        <ElFormItem label="发生时间（北京时间）" for="entry-occurred-at" :error="fieldErrors.occurredAt">
-          <ElInput id="entry-occurred-at" v-model="form.occurredAt" type="datetime-local"
-            v-bind="{ step: 1, min: '0001-01-01T00:00:00', max: nowInBeijing() }" @input="fieldErrors.occurredAt = ''" />
+        <ElFormItem class="occurred-at-field" label="发生时间（北京时间）" for="entry-occurred-at" :error="fieldErrors.occurredAt">
+          <ElConfigProvider :locale="zhCn">
+            <ElDatePicker id="entry-occurred-at" :model-value="form.occurredAt" type="datetime"
+              format="YYYY-MM-DD HH:mm:ss" value-format="YYYY-MM-DD[T]HH:mm:ss" :disabled-date="disabledEntryDate"
+              :show-now="false" placeholder="请选择发生时间"
+              @update:model-value="form.occurredAt = typeof $event === 'string' ? $event : ''; fieldErrors.occurredAt = ''" />
+          </ElConfigProvider>
         </ElFormItem>
         <ElFormItem label="备注（最多 100 字）" for="entry-remark" :error="fieldErrors.remark">
           <ElInput id="entry-remark" v-model="form.remark" type="textarea" :rows="3" @input="fieldErrors.remark = ''" />
@@ -153,6 +166,7 @@ async function submit() {
 </template>
 
 <style scoped>
-.category-selector { width: 100%; }
+.category-field :deep(.el-cascader) { width: 100%; }
+.occurred-at-field :deep(.el-date-editor) { --el-date-editor-width: 100%; }
 .entry-actions { display: flex; justify-content: flex-end; margin-top: 20px; }
 </style>
