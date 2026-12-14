@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -26,6 +28,7 @@ import java.util.List;
 public class EntryService {
     private static final int PAGE_SIZE = 20;
     private static final int DELETE_SEGMENT_SIZE = 500;
+    private static final int EXPORT_BATCH_SIZE = 1000;
     private static final DateTimeFormatter OCCURRED_AT = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssXXX");
 
     private final LedgerService ledgers;
@@ -58,6 +61,33 @@ public class EntryService {
         ledgers.requireActiveLedger(account, ledgerId);
         boolean parentCategory = isParentFilter(ledgerId, filter);
         return new Selection(entries.selectIds(ledgerId, filter, parentCategory).stream().map(String::valueOf).toList());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ExportMetadata export(AccountPrincipal account, long ledgerId, Filter filter, OutputStream output)
+            throws IOException {
+        String ledgerName = ledgers.activeLedgerName(account, ledgerId);
+        boolean parentCategory = isParentFilter(ledgerId, filter);
+        // 所有批次读取同一数据库快照。游标逐批关闭，避免在 MyBatis 会话中累计结果。
+        try (var workbook = new EntryWorkbook()) {
+            EntryRow last = null;
+            int batchSize;
+            do {
+                batchSize = 0;
+                try (var batch = entries.exportBatch(ledgerId, filter, parentCategory, last, EXPORT_BATCH_SIZE)) {
+                    for (EntryRow row : batch) {
+                        workbook.append(row);
+                        last = row;
+                        batchSize++;
+                    }
+                }
+            } while (batchSize == EXPORT_BATCH_SIZE);
+            if (last == null) {
+                throw new ApiException(HttpStatus.CONFLICT, "EXPORT_EMPTY", "没有符合条件的流水可导出", List.of());
+            }
+            workbook.write(output);
+            return new ExportMetadata(ledgerName, workbook.containsTextAmounts());
+        }
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -184,6 +214,9 @@ public class EntryService {
     }
 
     public record Selection(List<String> entryIds) {
+    }
+
+    public record ExportMetadata(String ledgerName, boolean containsTextAmounts) {
     }
 
     public record Deletion(int deletedCount) {

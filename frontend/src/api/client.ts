@@ -63,7 +63,16 @@ client.interceptors.request.use(async (config) => {
   return config
 })
 
-client.interceptors.response.use(undefined, (error: unknown) => {
+client.interceptors.response.use(undefined, async (error: unknown) => {
+  if (axios.isAxiosError(error) && error.response?.data instanceof Blob
+    && String(error.response.headers['content-type']).startsWith('application/json')) {
+    // 下载请求使用 Blob 接收响应，先还原 JSON 错误以复用会话与提示逻辑。
+    try {
+      error.response.data = JSON.parse(await error.response.data.text())
+    } catch {
+      // 响应不完整时保留原始错误，由调用方展示通用提示。
+    }
+  }
   const code = getApiError(error)?.data?.code
   if (code === 'AUTH_REQUIRED') {
     useSessionStore().clear()

@@ -1,4 +1,6 @@
-import { requestApi } from './client'
+import { client, requestApi } from './client'
+
+const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 export type EntryType = 0 | 1
 
@@ -38,6 +40,25 @@ export interface EntryPage {
 
 export function getEntries(ledgerId: string, filters: EntryFilters, page: number): Promise<EntryPage> {
   return requestApi({ url: `/ledgers/${ledgerId}/entries`, params: { ...filters, page } })
+}
+
+export async function exportEntries(ledgerId: string, filters: EntryFilters) {
+  const { data, headers } = await client.get<Blob>(`/ledgers/${ledgerId}/entries/export`, {
+    params: filters,
+    responseType: 'blob',
+    timeout: 0,
+  })
+  if (headers['content-type'] !== xlsxType || !data.size) {
+    throw new Error('服务未返回有效的 Excel 文件')
+  }
+  const disposition = String(headers['content-disposition'] ?? '')
+  const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1]
+  const fallbackName = /filename="([^"]+)"/i.exec(disposition)?.[1] ?? 'ledger_entries.xlsx'
+  return {
+    file: data,
+    filename: encodedName ? decodeURIComponent(encodedName) : fallbackName,
+    containsTextAmounts: headers['x-contains-text-amounts'] === 'true',
+  }
 }
 
 export function createEntry(ledgerId: string, form: EntryForm & { entryType: EntryType }): Promise<Entry> {

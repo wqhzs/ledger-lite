@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.cursor.Cursor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -41,6 +42,17 @@ interface EntryMapper extends BaseMapper<LedgerEntry> {
     List<EntryRow> list(@Param("ledgerId") long ledgerId, @Param("filter") EntryInput.Filter filter,
                         @Param("parentCategory") boolean parentCategory, @Param("limit") int limit,
                         @Param("offset") long offset);
+
+    // 用上一批最后一行定位下一批，发生时间相同时继续按 ID 排序。
+    @Select("<script> SELECT " + COLUMNS + FILTER + """
+            <if test="after != null">
+              AND (e.occurred_at_epoch_second &lt; #{after.occurredAt}
+                OR (e.occurred_at_epoch_second = #{after.occurredAt} AND e.id &lt; #{after.id}))
+            </if>
+            """ + ORDER + "LIMIT #{limit} </script>")
+    Cursor<EntryRow> exportBatch(@Param("ledgerId") long ledgerId, @Param("filter") EntryInput.Filter filter,
+                                 @Param("parentCategory") boolean parentCategory, @Param("after") EntryRow after,
+                                 @Param("limit") int limit);
 
     @Select("""
             <script> SELECT COUNT(*) AS total,

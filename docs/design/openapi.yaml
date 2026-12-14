@@ -1740,8 +1740,8 @@ paths:
       tags: ["Excel 导出"]
       summary: "下载流水查询结果"
       operationId: exportEntries
-      description: "`200`，一个 `.xlsx` 文件，覆盖当前请求执行时全部匹配的正常流水。按发生时点、ID 依次倒序。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，一个 `.xlsx` 文件，覆盖当前请求执行时全部匹配的正常流水。按发生时点、ID 依次倒序。"
+      x-implementation-status: implemented
       parameters:
         - $ref: "#/components/parameters/LedgerId"
         - $ref: "#/components/parameters/FilterKeyword"

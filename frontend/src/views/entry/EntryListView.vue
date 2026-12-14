@@ -9,7 +9,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { getApiError } from '../../api/client'
 import { getCategoryTree } from '../../api/categories'
 import type { CategoryNode } from '../../api/categories'
-import { deleteEntries, deleteEntry, getEntries, selectEntries } from '../../api/entries'
+import { deleteEntries, deleteEntry, exportEntries, getEntries, selectEntries } from '../../api/entries'
 import type { Entry, EntryFilters, EntryPage } from '../../api/entries'
 import { categoryOptions } from './categoryOptions'
 import EntryDialog from './EntryDialog.vue'
@@ -22,6 +22,7 @@ const categories = ref<CategoryNode[]>([])
 const loading = ref(false)
 const loadingCategories = ref(true)
 const selecting = ref(false)
+const exporting = ref(false)
 const loadError = ref('')
 const categoryError = ref('')
 const filterError = ref('')
@@ -46,7 +47,7 @@ const currentPagePartlySelected = computed(() => !currentPageSelected.value && i
 
 function explain(cause: unknown, fallback: string) {
   const response = getApiError(cause)?.data
-  return response?.errors[0]?.message || response?.message || fallback
+  return response?.errors?.[0]?.message || response?.message || fallback
 }
 
 async function loadEntries(targetPage = page.value) {
@@ -126,6 +127,29 @@ async function selectAll() {
   }
 }
 
+async function downloadExcel() {
+  if (exporting.value || busy.value || !data.value?.total || loadError.value) return
+  exporting.value = true
+  try {
+    const { file, filename, containsTextAmounts } = await exportEntries(props.ledgerId, applied.value)
+    const url = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    if (containsTextAmounts) {
+      ElMessage.warning('Excel 的 SUM 会跳过文本金额单元格，完整合计可在流水页查看。')
+    } else {
+      ElMessage.success('流水已导出')
+    }
+  } catch (cause) {
+    ElMessage.error(explain(cause, '流水导出失败，请重试。'))
+  } finally {
+    exporting.value = false
+  }
+}
+
 function openEditor(entry?: Entry) {
   editing.value = entry
   editorOpen.value = true
@@ -182,8 +206,11 @@ onMounted(() => {
         <div><dt>收入</dt><dd class="income">{{ money(summary.income) }}</dd></div>
         <div><dt>支出</dt><dd class="expense">{{ money(summary.expense) }}</dd></div>
       </dl>
-      <ElButton class="auth-action" type="primary" :disabled="busy || loadingCategories || !!categoryError || !!loadError"
-        @click="openEditor()">＋ 记一笔</ElButton>
+      <div class="button-row">
+        <ElButton :loading="exporting" :disabled="busy || !data?.total || !!loadError" @click="downloadExcel">导出 Excel</ElButton>
+        <ElButton class="auth-action" type="primary" :disabled="busy || loadingCategories || !!categoryError || !!loadError"
+          @click="openEditor()">＋ 记一笔</ElButton>
+      </div>
     </div>
 
     <div v-if="categoryError" class="error-row">
@@ -241,7 +268,7 @@ onMounted(() => {
         <ElButton :disabled="busy" @click="loadEntries(requestedPage)">重试</ElButton>
       </div>
       <p v-else-if="loading" role="status" class="empty-state">正在加载流水…</p>
-      <p v-else-if="!items.length" role="status" class="empty-state">没有符合条件的流水。</p>
+      <p v-else-if="!items.length" role="status" class="empty-state">没有符合条件的流水。当前无可导出的流水。</p>
       <div v-else class="entry-table">
         <table>
           <thead><tr>

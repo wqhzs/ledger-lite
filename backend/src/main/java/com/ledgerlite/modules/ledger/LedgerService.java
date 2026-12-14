@@ -142,6 +142,10 @@ public class LedgerService {
         activeLedger(account, ledgerId);
     }
 
+    public String activeLedgerName(AccountPrincipal account, long ledgerId) {
+        return activeLedger(account, ledgerId).name();
+    }
+
     LedgerRow activeLedger(AccountPrincipal account, long ledgerId) {
         LedgerRow ledger = ledgers.findActiveLedger(account.accountId(), ledgerId);
         if (ledger == null) throw ledgerUnavailable();

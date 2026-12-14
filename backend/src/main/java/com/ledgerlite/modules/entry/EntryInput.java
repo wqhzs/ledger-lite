@@ -45,13 +45,7 @@ final class EntryInput {
     }
 
     static Listing listing(MultiValueMap<String, String> query) {
-        Map<String, String> values = new HashMap<>();
-        query.forEach((key, found) -> {
-            if ((!FILTER_FIELDS.contains(key) && !"page".equals(key)) || found.size() != 1) {
-                throw invalid(key, "查询参数有误");
-            }
-            values.put(key, found.get(0));
-        });
+        Map<String, String> values = queryValues(query, true);
         String page = values.remove("page");
         int pageNumber = 1;
         if (page != null) {
@@ -60,6 +54,21 @@ final class EntryInput {
             pageNumber = (int) parsed;
         }
         return new Listing(filter(values), pageNumber);
+    }
+
+    static Filter exportFilters(MultiValueMap<String, String> query) {
+        return filter(queryValues(query, false));
+    }
+
+    private static Map<String, String> queryValues(MultiValueMap<String, String> query, boolean allowPage) {
+        Map<String, String> values = new HashMap<>();
+        query.forEach((key, found) -> {
+            if ((!FILTER_FIELDS.contains(key) && !(allowPage && "page".equals(key))) || found.size() != 1) {
+                throw invalid(key, "查询参数有误");
+            }
+            values.put(key, found.get(0));
+        });
+        return values;
     }
 
     static Filter selection(JsonNode body) {
