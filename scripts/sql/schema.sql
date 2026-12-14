@@ -56,7 +56,8 @@ CREATE TABLE ledger (
 CREATE TABLE category (
     id BIGINT NOT NULL AUTO_INCREMENT,
     ledger_id BIGINT NOT NULL,
-    parent_category_id BIGINT NULL,
+    parent_category_id BIGINT NULL
+        COMMENT 'NULL for top-level categories. A subcategory can move to an active top-level category in the same ledger and entry type.',
     entry_type TINYINT UNSIGNED NOT NULL COMMENT '0 = expense, 1 = income',
     name VARCHAR(12) NOT NULL,
     active_name_key VARCHAR(12)
