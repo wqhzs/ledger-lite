@@ -82,6 +82,23 @@ interface LedgerMapper extends BaseMapper<Ledger> {
     @Delete("DELETE FROM ledger WHERE id = #{ledgerId}")
     void deleteLedger(long ledgerId);
 
+    @Delete("""
+            DELETE le FROM ledger_entry le
+            JOIN ledger ON ledger.id = le.ledger_id
+            WHERE ledger.account_id = #{accountId}
+            """)
+    void deleteEntriesForAccount(@Param("accountId") long accountId);
+
+    @Delete("""
+            DELETE category FROM category
+            JOIN ledger ON ledger.id = category.ledger_id
+            WHERE ledger.account_id = #{accountId}
+            """)
+    void deleteCategoriesForAccount(@Param("accountId") long accountId);
+
+    @Delete("DELETE FROM ledger WHERE account_id = #{accountId}")
+    void deleteLedgersForAccount(@Param("accountId") long accountId);
+
     record LedgerRow(long id, String name, LocalDateTime createdAt) {
     }
 

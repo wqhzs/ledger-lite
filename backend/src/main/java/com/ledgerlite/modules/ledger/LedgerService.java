@@ -130,6 +130,14 @@ public class LedgerService {
         ledgers.deleteLedger(ledgerId);
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void purgeAccountLedgers(long accountId) {
+        // 调用方持有账号排他锁，按流水、分类、账本的顺序删除该账号全部账本数据。
+        ledgers.deleteEntriesForAccount(accountId);
+        ledgers.deleteCategoriesForAccount(accountId);
+        ledgers.deleteLedgersForAccount(accountId);
+    }
+
     public void requireActiveLedger(AccountPrincipal account, long ledgerId) {
         activeLedger(account, ledgerId);
     }

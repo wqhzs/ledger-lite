@@ -13,6 +13,12 @@ export interface RegistrationRequest extends LoginRequest {
   passwordConfirmation: string
 }
 
+export interface ChangePasswordRequest {
+  currentPassword: string
+  newPassword: string
+  newPasswordConfirmation: string
+}
+
 export async function registerAccount(details: RegistrationRequest): Promise<Account> {
   const account = await requestApi<Account, RegistrationRequest>({ method: 'post', url: '/accounts', data: details })
   // 服务端在注册成功时清除了旧凭证，下次写请求需要重新获取。
@@ -28,6 +34,19 @@ export async function loginAccount(credentials: LoginRequest): Promise<Account> 
   const account = await requestApi<Account, LoginRequest>({ method: 'post', url: '/sessions', data: credentials })
   resetCsrfToken()
   return account
+}
+
+export function changePassword(details: ChangePasswordRequest): Promise<null> {
+  resetCsrfToken()
+  return requestApi<null, ChangePasswordRequest>({ method: 'patch', url: '/accounts/me/password', data: details })
+}
+
+export async function cancelAccount(currentPassword: string): Promise<void> {
+  resetCsrfToken()
+  await requestApi<null, { currentPassword: string }>({
+    method: 'post', url: '/accounts/me/cancellation', data: { currentPassword },
+  })
+  resetCsrfToken()
 }
 
 export async function logoutAccount(): Promise<void> {

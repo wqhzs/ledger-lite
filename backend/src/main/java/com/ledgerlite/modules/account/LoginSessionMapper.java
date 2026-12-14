@@ -1,5 +1,6 @@
 package com.ledgerlite.modules.account;
 
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -42,6 +43,20 @@ interface LoginSessionMapper {
             WHERE account_id = #{accountId} AND session_token_id = #{tokenId} AND revoked_at IS NULL
             """)
     void revokeSession(@Param("accountId") long accountId, @Param("tokenId") byte[] tokenId);
+
+    @Update("""
+            <script>
+            UPDATE login_session SET revoked_at = UTC_TIMESTAMP(6)
+            WHERE account_id = #{accountId} AND revoked_at IS NULL
+            <if test="keepToken != null">
+              AND session_token_id != #{keepToken}
+            </if>
+            </script>
+            """)
+    void revokeAccountSessions(@Param("accountId") long accountId, @Param("keepToken") byte[] keepToken);
+
+    @Delete("DELETE FROM login_session WHERE account_id = #{accountId}")
+    void deleteAccountSessions(@Param("accountId") long accountId);
 
     record ActiveAccount(long accountId, String accountName) {
     }

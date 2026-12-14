@@ -132,6 +132,33 @@ public class AccountService {
         }
     }
 
+    @Transactional
+    public void changePassword(AccountPrincipal account, PasswordChange change) {
+        byte[] tokenId = verifyCurrentPassword(account, change.currentPassword());
+        accounts.updatePassword(account.accountId(), passwordEncoder.encode(change.newPassword()));
+        sessions.revokeAccountSessions(account.accountId(), tokenId);
+    }
+
+    @Transactional
+    public void cancelAccount(AccountPrincipal account, String currentPassword) {
+        verifyCurrentPassword(account, currentPassword);
+        accounts.markCancelled(account.accountId());
+        sessions.revokeAccountSessions(account.accountId(), null);
+    }
+
+    private byte[] verifyCurrentPassword(AccountPrincipal account, String currentPassword) {
+        // 获取账号排他锁后重新校验会话，避免已被其他请求撤销的会话继续修改账号。
+        String passwordHash = accounts.lockCurrentPasswordHash(account.accountId());
+        byte[] tokenId = SessionTokens.toBytes(account.sessionId());
+        if (passwordHash == null || sessions.lockActiveSession(account.accountId(), tokenId) == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "请先登录", List.of());
+        }
+        if (!passwordEncoder.matches(currentPassword, passwordHash)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "CURRENT_PASSWORD_INVALID", "当前密码错误", List.of());
+        }
+        return tokenId;
+    }
+
     record SignedInAccount(String accountName, String token, Instant expiresAt) {
     }
 }

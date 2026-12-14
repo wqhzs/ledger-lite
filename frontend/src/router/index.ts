@@ -30,7 +30,10 @@ export const router = createRouter({
           path: 'trash', name: 'trash', component: () => import('../views/ledger/TrashedLedgerListView.vue'),
           meta: { title: '账本回收站' },
         },
-        { path: 'account', name: 'account', component: EmptyPage, meta: { title: '账号设置' } },
+        {
+          path: 'account', name: 'account', component: () => import('../views/account/AccountSettingsView.vue'),
+          meta: { title: '账号设置' },
+        },
         {
           path: 'ledgers/:ledgerId',
           redirect: (to) => ({ name: 'transactions', params: to.params }),

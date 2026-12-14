@@ -12,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -60,6 +61,25 @@ public class AccountController {
     public ApiResponse<Void> logout(@AuthenticationPrincipal AccountPrincipal account, HttpServletRequest request,
                                     HttpServletResponse response) {
         accounts.logout(account);
+        return signedOut(request, response);
+    }
+
+    @PatchMapping(path = "/api/accounts/me/password", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<Void> changePassword(@AuthenticationPrincipal AccountPrincipal account,
+                                           @RequestBody JsonNode body) {
+        accounts.changePassword(account, PasswordChange.parse(body));
+        return ApiResponse.success(null);
+    }
+
+    @PostMapping(path = "/api/accounts/me/cancellation", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<Void> cancelAccount(@AuthenticationPrincipal AccountPrincipal account,
+                                           @RequestBody JsonNode body, HttpServletRequest request,
+                                           HttpServletResponse response) {
+        accounts.cancelAccount(account, AccountCredentials.parseCancellation(body));
+        return signedOut(request, response);
+    }
+
+    private ApiResponse<Void> signedOut(HttpServletRequest request, HttpServletResponse response) {
         response.addHeader(HttpHeaders.SET_COOKIE, tokens.expiredCookie().toString());
         csrfTokens.saveToken(null, request, response);
         return ApiResponse.success(null);

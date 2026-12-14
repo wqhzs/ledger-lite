@@ -276,8 +276,8 @@ paths:
       tags: ["账号管理"]
       summary: "修改密码"
       operationId: changePassword
-      description: "`200`，`data: null`。核验当前密码，在同一事务更新哈希并撤销其他会话，保留当前会话和原到期时点。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`data: null`。核验当前密码，在同一事务更新哈希并撤销其他会话，保留当前会话和原到期时点。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       requestBody:
@@ -358,8 +358,8 @@ paths:
       tags: ["账号管理"]
       summary: "注销账号"
       operationId: cancelAccount
-      description: "`200`，`data: null`。核验密码后同事务停用账号并撤销全部会话，清除认证 Cookie。注销不可撤回，满 30 天纳入定时清理。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`data: null`。核验密码后同事务停用账号并撤销全部会话，清除认证 Cookie。注销不可撤回，满 30 天纳入定时清理。"
+      x-implementation-status: implemented
       security:
         - {SessionCookie: [], CsrfCookie: [], CsrfToken: []}
       requestBody:
