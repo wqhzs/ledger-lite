@@ -1493,8 +1493,8 @@ paths:
       tags: ["统计分析"]
       summary: "月度收支概览"
       operationId: getMonthlySummary
-      description: "`200`，`{month, summary: Summary}`，使用所选自然月。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{month, summary: Summary}`，使用所选自然月。"
+      x-implementation-status: implemented
       parameters:
         - $ref: "#/components/parameters/LedgerId"
         - $ref: "#/components/parameters/Month"
@@ -1546,8 +1546,8 @@ paths:
       tags: ["统计分析"]
       summary: "账本累计概览"
       operationId: getLifetimeSummary
-      description: "`200`，`{summary: Summary}`，覆盖全部发生时间。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{summary: Summary}`，覆盖全部发生时间。"
+      x-implementation-status: implemented
       parameters:
         - $ref: "#/components/parameters/LedgerId"
       responses:
@@ -1597,8 +1597,8 @@ paths:
       tags: ["统计分析"]
       summary: "月度分类占比"
       operationId: getCategoryBreakdown
-      description: "`200`，`{month, entryType, totalAmount, items: [{categoryId, categoryName, amount, ratio}]}`。总金额为当月同类型正常流水的精确总额，仅返回正金额二级分类，按金额降序、分类 ID 倒序打破并列。无数据时返回 `totalAmount: \"0.00\"` 和 `items: []`。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{month, entryType, totalAmount, items: [{categoryId, categoryName, amount, ratio}]}`。总金额为当月同类型正常流水的精确总额，仅返回正金额二级分类，按金额降序、分类 ID 倒序打破并列。无数据时返回 `totalAmount: \"0.00\"` 和 `items: []`。"
+      x-implementation-status: implemented
       parameters:
         - $ref: "#/components/parameters/LedgerId"
         - $ref: "#/components/parameters/Month"
@@ -1654,8 +1654,8 @@ paths:
       tags: ["统计分析"]
       summary: "月度收支趋势"
       operationId: getMonthlyTrend
-      description: "`200`，`{year, items: [{month, income, expense}]}`，`month` 使用 `YYYY-MM`，按所选自然年的一月至十二月返回 12 项，无流水时两项金额均为 `\"0.00\"`。 当前为设计接口。"
-      x-implementation-status: planned
+      description: "`200`，`{year, items: [{month, income, expense}]}`，`month` 使用 `YYYY-MM`，按所选自然年的一月至十二月返回 12 项，无流水时两项金额均为 `\"0.00\"`。"
+      x-implementation-status: implemented
       parameters:
         - $ref: "#/components/parameters/LedgerId"
         - $ref: "#/components/parameters/Year"

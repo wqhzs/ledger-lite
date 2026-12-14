@@ -130,9 +130,9 @@ async function confirmLogout() {
         </ElDropdown>
       </header>
       <main class="content" aria-labelledby="page-title">
-        <RouterView v-slot="{ Component, route: activeRoute }">
-          <!-- 切换账本时重建流水页，避免上一个账本的筛选、勾选和迟到响应混入当前页。 -->
-          <component :is="Component" :key="activeRoute.name === 'transactions' || activeRoute.name === 'categories' ? ledgerId : undefined" />
+        <RouterView v-slot="{ Component }">
+          <!-- 切换账本时重建当前页面，避免前一个账本的筛选及请求状态混入。 -->
+          <component :is="Component" :key="ledgerId" />
         </RouterView>
       </main>
     </div>

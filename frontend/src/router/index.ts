@@ -5,7 +5,6 @@ import { getCurrentAccount } from '../api/accounts'
 import { useSessionStore } from '../stores/session'
 import LoginView from '../views/account/LoginView.vue'
 import RegisterView from '../views/account/RegisterView.vue'
-import EmptyPage from '../views/EmptyPage.vue'
 import LedgerListView from '../views/ledger/LedgerListView.vue'
 import SetupView from '../views/SetupView.vue'
 
@@ -46,7 +45,10 @@ export const router = createRouter({
               path: 'categories', name: 'categories', component: () => import('../views/category/CategoryListView.vue'),
               props: true, meta: { title: '分类管理' },
             },
-            { path: 'statistics', name: 'statistics', component: EmptyPage, meta: { title: '统计分析' } },
+            {
+              path: 'statistics', name: 'statistics', component: () => import('../views/statistics/StatisticsView.vue'),
+              props: true, meta: { title: '统计分析' },
+            },
           ],
         },
       ],
